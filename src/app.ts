@@ -9,6 +9,8 @@
 //  server.js apposta, cosi' i test importano l'app senza aprire una porta.
 // ============================================================================
 
+// ciao
+
 import express from "express";
 
 import AnimalRepository from "./repositories/AnimalRepository.js";
