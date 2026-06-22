@@ -1,0 +1,10 @@
+services:
+  app:
+    image: ghcr.io/void-linux/void-glibc-full:latest
+    working_dir: /app
+    volumes:
+      - .:/app
+    ports:
+      - "3000:3000"
+      - "5555:5555"
+    command: pause

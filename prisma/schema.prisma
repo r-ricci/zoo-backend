@@ -1,0 +1,89 @@
+// ============================================================================
+//  schema.prisma  —  La "fonte di verità" del nostro modello dati
+// ============================================================================
+//  Questo file è il cuore di Prisma. Qui descriviamo COME sono fatti i dati
+//  (le tabelle e le relazioni) in un linguaggio dichiarativo. Da questo file
+//  Prisma genera due cose:
+//    1) Il "Prisma Client": codice JavaScript per fare query in modo sicuro.
+//    2) Le "migrazioni": istruzioni SQL che creano/modificano le tabelle.
+//
+//  Regola d'oro per chi parte: NON si modificano le tabelle a mano nel DB.
+//  Si modifica QUESTO file e si lancia una migrazione. Così lo schema e il
+//  database restano sempre allineati e lo storico è tracciato in Git.
+// ============================================================================
+
+// "generator" = cosa vogliamo che Prisma generi. Qui il client JS.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+// "datasource" = a quale database ci colleghiamo.
+// Usiamo SQLite: un intero database in un singolo file, zero server da gestire.
+// La url la leggiamo da .env per non scriverla nel codice.
+datasource db {
+  provider = "sqlite"
+}
+
+// ----------------------------------------------------------------------------
+//  MODELLO: Enclosure (il recinto) — lato "uno" della relazione 1-N.
+// ----------------------------------------------------------------------------
+model Enclosure {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  habitat   String
+  capacity  Int
+
+  // Campo virtuale (non è una colonna): la lista degli animali ospitati.
+  animals   Animal[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ----------------------------------------------------------------------------
+//  MODELLO: Animal (l'animale) — lato "molti".
+// ----------------------------------------------------------------------------
+model Animal {
+  id          Int      @id @default(autoincrement())
+  name        String
+  species     String
+  age         Int
+  weightKg    Float?
+
+  // Foreign key opzionale: un animale può non avere ancora un recinto.
+  enclosureId Int?
+
+  // onDelete: SetNull -> se cancello un recinto, gli animali restano (enclosureId = null).
+  enclosure   Enclosure? @relation(fields: [enclosureId], references: [id], onDelete: SetNull)
+
+  keeperId    Int?
+  keeper      Keeper? @relation(fields: [keeperId], references: [id], onDelete: SetNull)
+
+  adoptions   Adoption[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([enclosureId])
+}
+
+model Keeper {
+  id Int @id @default(autoincrement())
+  name String
+  shift String
+
+  animals Animal[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Adoption {
+  id          Int      @id @default(autoincrement())
+  sponsorName String
+  type        String   // "base" oppure "premium"
+  animalId    Int
+  animal      Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+}
