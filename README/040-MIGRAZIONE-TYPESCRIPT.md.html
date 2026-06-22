@@ -1,0 +1,742 @@
+<h1 id="passo-4-da-javascript-a-typescript">🔵 Passo 4 — Da JavaScript a TypeScript</h1>
+<blockquote>
+<p>📍 <strong>Sei qui: passo 4 di 4</strong> (l&#8217;ultimo del percorso). Prerequisiti: <code>010-GUIDA.md</code>,
+<code>020-ARCHITETTURA.md</code> e <code>030-PIANO-SOLID.md</code>. Questo è il passaggio da fare <strong>prima</strong>
+di confrontarsi con un framework tipizzato come Laravel: portiamo il progetto a
+TypeScript senza cambiarne l&#8217;architettura, aggiungiamo solo i <strong>tipi</strong>. Così
+classi e SOLID si esprimono con i costrutti veri del linguaggio. Panoramica:
+<code>..&#47;00-INIZIA-DA-QUI.md</code>.</p>
+</blockquote>
+<h2 id="perch-farlo-e-cosa-non-cambia">Perché farlo (e cosa NON cambia)</h2>
+<p>TypeScript è JavaScript <strong>con i tipi</strong>: dichiariamo che <code>age</code> è un numero, che
+<code>findById</code> restituisce un <code>Animal</code> o <code>null</code>, e così via. In cambio otteniamo:</p>
+<ul>
+<li><strong>errori scoperti subito</strong>, mentre scriviamo, invece che a runtime;</li>
+<li><strong>autocompletamento</strong> preciso nell&#8217;editor (anche sulle query di Prisma);</li>
+<li><strong>contratti veri</strong>: le <code>interface</code> di TypeScript sostituiscono i &#8220;trucchi&#8221; che
+abbiamo usato in JS per la I e la D di SOLID (classi-base che lanciano errori).</li>
+</ul>
+<p>Cosa <strong>non</strong> cambia: i livelli (model → repository → service → controller), la
+logica, lo schema Prisma e il database. Convertiamo i file, non l&#8217;architettura.</p>
+<hr/>
+<h2 id="parte-1-le-parole-che-useremo">Parte 1 — Le parole che useremo</h2>
+<ul>
+<li><strong>tipo</strong> = l&#8217;"etichetta&#8221; che dice di che natura è un dato: <code>string</code>, <code>number</code>,
+<code>boolean</code>, <code>Animal</code>, <code>number | null</code> (numero <strong>oppure</strong> null), <code>string[]</code>
+(array di stringhe), <code>void</code> (non restituisce nulla).</li>
+<li><strong>annotazione di tipo</strong> = scrivere il tipo dopo i due punti: <code>age: number</code>.</li>
+<li><strong>interface</strong> = un contratto: descrive <em>quali metodi&#47;proprietà</em> deve avere una
+cosa, senza dire come sono fatti dentro.</li>
+<li><strong>type-check &#47; compilazione</strong> = il controllo che TypeScript fa sui tipi. Se non
+torna, te lo dice prima di eseguire.</li>
+</ul>
+<hr/>
+<h2 id="parte-2-setup-una-volta-sola">Parte 2 — Setup (una volta sola)</h2>
+<h3 id="1.1-installa-gli-strumenti-typescript">1.1 — Installa gli strumenti TypeScript</h3>
+<p>Sono tutte dipendenze di <strong>sviluppo</strong> (servono a noi che programmiamo, non al
+codice in esecuzione):</p>
+<pre><code class="language-bash">npm install -D typescript tsx @types&#47;node @types&#47;express
+</code></pre>
+<ul>
+<li><code>typescript</code> → il compilatore&#47;type-checker (<code>tsc</code>).</li>
+<li><code>tsx</code> → esegue file <code>.ts</code> <strong>direttamente</strong>, senza un passo di build: comodo in
+sviluppo (e con <code>--watch</code> ricarica da solo).</li>
+<li><code>@types&#47;node</code>, <code>@types&#47;express</code> → i tipi per Node ed Express (queste librerie
+sono scritte in JS, i &#8220;types&#8221; li aggiungono a parte).</li>
+</ul>
+<h3 id="1.2-crea-il-file-tsconfig.json">1.2 — Crea il file <code>tsconfig.json</code></h3>
+<p>È la configurazione di TypeScript. Crea <strong><code>tsconfig.json</code></strong> nella cartella del
+progetto e incolla:</p>
+<p>Il <code>tsconfig.json</code> accetta i commenti <code>&#47;&#47;</code> (è un JSON &#8220;rilassato&#8221;), quindi li
+mettiamo direttamente nel file:</p>
+<pre><code class="language-jsonc">{
+  "compilerOptions": {
+    &#47;&#47; Versione di JavaScript "moderna" verso cui tradurre: ES2022 va benissimo con Node 20.
+    "target": "ES2022",
+    &#47;&#47; Diciamo a TS che usiamo i moduli ESM di Node: gli stessi import&#47;export di adesso.
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    &#47;&#47; LA modalità severa: è il motivo per cui usiamo TS. Tienila accesa.
+    "strict": true,
+    &#47;&#47; Rende fluida l&#39;importazione di librerie scritte "alla vecchia maniera".
+    "esModuleInterop": true,
+    &#47;&#47; Non type-checkare l&#39;interno delle librerie esterne: build più veloci.
+    "skipLibCheck": true,
+    &#47;&#47; Evita bug subdoli tra maiuscole&#47;minuscole nei nomi file (Windows vs Mac&#47;Linux).
+    "forceConsistentCasingInFileNames": true,
+    &#47;&#47; Permette di importare file .json come fossero moduli.
+    "resolveJsonModule": true,
+    &#47;&#47; TS NON genera file .js: a eseguire ci pensa tsx. Noi usiamo tsc solo per controllare.
+    "noEmit": true,
+  },
+  &#47;&#47; Quali cartelle deve controllare TypeScript.
+  "include": ["src", "prisma"],
+}
+</code></pre>
+<p>Cosa significano le opzioni chiave:</p>
+<ul>
+<li><code>"module"&#47;"moduleResolution": "NodeNext"</code> → diciamo a TS che usiamo i moduli ESM
+di Node (gli stessi <code>import&#47;export</code> di adesso).</li>
+<li><code>"strict": true</code> → la modalità severa: è proprio quella che ci fa scoprire gli
+errori. Teniamola accesa, è il motivo per cui usiamo TS.</li>
+<li><code>"noEmit": true</code> → TS <strong>non</strong> genera file <code>.js</code>: a eseguire ci pensa <code>tsx</code>. Noi
+usiamo <code>tsc</code> solo per <em>controllare</em> i tipi. (Niente cartella <code>dist&#47;</code> da gestire:
+più semplice per imparare.)</li>
+</ul>
+<h3 id="1.3-aggiorna-gli-script-in-package.json">1.3 — Aggiorna gli script in <code>package.json</code></h3>
+<p>Sostituisci la sezione <code>"scripts"</code> con questa (cambiano le estensioni in <code>.ts</code> e
+usiamo <code>tsx</code>):</p>
+<pre><code class="language-json">  "scripts": {
+    "&#47;&#47;start": "Avvia il server in produzione: tsx esegue direttamente il .ts, senza build.",
+    "start": "tsx src&#47;server.ts",
+    "&#47;&#47;dev": "Sviluppo: &#39;tsx watch&#39; riavvia da solo a ogni salvataggio (come faceva node --watch).",
+    "dev": "tsx watch src&#47;server.ts",
+    "&#47;&#47;typecheck": "Controlla TUTTI i tipi senza eseguire e senza generare file (&#39;--noEmit&#39;). Da lanciare spesso: punta a zero errori.",
+    "typecheck": "tsc --noEmit",
+    "&#47;&#47;migrate": "Invariato: crea&#47;applica una migrazione quando cambi schema.prisma.",
+    "migrate": "prisma migrate dev",
+    "&#47;&#47;generate": "Invariato: rigenera il Prisma Client (e con esso i suoi tipi TypeScript).",
+    "generate": "prisma generate",
+    "&#47;&#47;studio": "Invariato: apre la GUI del database nel browser.",
+    "studio": "prisma studio",
+    "&#47;&#47;seed": "Popola il DB con dati di esempio. Ora il file è .ts, quindi lo eseguiamo con tsx.",
+    "seed": "tsx prisma&#47;seed.ts",
+    "&#47;&#47;reset": "Invariato: azzera il DB e riapplica le migrazioni (poi lancia &#39;npm run seed&#39;).",
+    "reset": "prisma migrate reset"
+  },
+</code></pre>
+<blockquote>
+<p>Le righe che iniziano con <code>&#47;&#47;</code> sono &#8220;commenti&#8221;: npm le ignora perché non
+corrispondono a comandi reali. È lo stesso trucco già usato nel <code>package.json</code>
+originale. In sintesi: cosa cambia rispetto alla versione JavaScript? Solo i tre
+script che eseguono il codice dell&#8217;app — <code>start</code>, <code>dev</code> e <code>seed</code> — che ora puntano a
+file <code>.ts</code> e usano <strong><code>tsx</code></strong> invece di <code>node</code>; in più arriva il nuovo
+<strong><code>typecheck</code></strong>. I comandi <code>prisma ...</code> restano identici.</p>
+</blockquote>
+<p>Nuovo script importante: <strong><code>npm run typecheck</code></strong> controlla tutti i tipi senza
+eseguire. Lanciarlo spesso è una buona abitudine.</p>
+<h3 id="1.4-una-regola-che-sorprende-gli-import-restano-con-.js">1.4 — Una regola che sorprende: gli import restano con <code>.js</code></h3>
+<p>In Node + ESM gli <code>import</code> devono indicare l&#8217;estensione del file. La cosa
+controintuitiva: <strong>anche se il file ora è <code>.ts</code>, nell&#8217;import si continua a scrivere
+<code>.js</code></strong>. Esempio:</p>
+<pre><code class="language-ts">import Animal from "..&#47;models&#47;Animal.js"; &#47;&#47; il file è Animal.TS, ma qui resta .js
+</code></pre>
+<p>Sembra strano, ma è il comportamento corretto (TypeScript risolve da solo <code>.js</code>
+verso il <code>.ts</code>). <strong>Buona notizia:</strong> gli import hanno già il <code>.js</code>, quindi non
+dobbiamo cambiarli. Ci limiteremo a rinominare i file.</p>
+<hr/>
+<h2 id="parte-3-rinominare-i-file-da-.js-a-.ts">Parte 3 — Rinominare i file da <code>.js</code> a <code>.ts</code></h2>
+<p>Da terminale, nella cartella del progetto:</p>
+<pre><code class="language-bash"># rinomina tutti i .js dentro src&#47; in .ts
+find src -name &#39;*.js&#39; -exec sh -c &#39;mv "$0" "${0%.js}.ts"&#39; {} \;
+# rinomina anche il seed
+mv prisma&#47;seed.js prisma&#47;seed.ts
+</code></pre>
+<p>Da ora gli errori rossi nell&#8217;editor sono <strong>normali</strong>: TypeScript ci sta dicendo
+dove mancano i tipi. Li sistemiamo nella Parte 4.</p>
+<hr/>
+<h2 id="parte-4-aggiungere-i-tipi-file-per-file">Parte 4 — Aggiungere i tipi, file per file</h2>
+<p>Il lavoro è sempre lo stesso: <strong>annotare</strong> parametri, proprietà e valori di
+ritorno. Vediamo i file più rappresentativi per intero; gli altri seguono lo
+stesso schema (li elenco nella checklist alla fine).</p>
+<blockquote>
+<p>ℹ️ <strong>Gli esempi qui sotto includono già il campo <code>weightKg</code></strong> aggiunto
+nell&#8217;esercizio della <code>010-GUIDA.md</code> e i file creati negli step SOLID
+(<code>AuditLogger</code>, <code>Diet</code>, <code>Notifier</code>). Se nel tuo progetto qualche pezzo manca
+perché non hai fatto quell&#8217;esercizio, salta semplicemente le righe relative.</p>
+</blockquote>
+<h3 id="3.1-srcerrorsapperror.ts">3.1 — <code>src&#47;errors&#47;AppError.ts</code></h3>
+<p>In <code>strict</code>, le proprietà di una classe vanno <strong>dichiarate</strong>. Ecco la versione
+tipizzata:</p>
+<pre><code class="language-ts">export class AppError extends Error {
+  &#47;&#47; In modalità strict le proprietà vanno DICHIARATE (con il loro tipo) prima di
+  &#47;&#47; usarle: è la differenza più visibile rispetto a JavaScript. Da qui in poi TS
+  &#47;&#47; sa che statusCode è un numero e ce lo verifica ovunque.
+  statusCode: number;
+  isOperational: boolean;
+
+  &#47;&#47; I parametri sono tipizzati: message è una stringa, statusCode un numero
+  &#47;&#47; (con valore di default 500 se non passato).
+  constructor(message: string, statusCode = 500) {
+    super(message); &#47;&#47; inizializza la classe Error col messaggio
+    this.name = this.constructor.name; &#47;&#47; es. "NotFoundError" invece di "Error"
+    this.statusCode = statusCode;
+    this.isOperational = true; &#47;&#47; errore "previsto", non un bug del codice
+    Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+&#47;&#47; Le sottoclassi non cambiano rispetto a JS: ereditano statusCode&#47;isOperational
+&#47;&#47; e fissano solo il proprio codice HTTP. (Ecco di nuovo l&#39;ereditarietà al lavoro.)
+export class NotFoundError extends AppError {
+  constructor(message = "Risorsa non trovata") {
+    super(message, 404);
+  }
+}
+export class ValidationError extends AppError {
+  constructor(message = "Dati non validi") {
+    super(message, 400);
+  }
+}
+export class ConflictError extends AppError {
+  constructor(message = "Conflitto con lo stato attuale della risorsa") {
+    super(message, 409);
+  }
+}
+</code></pre>
+<h3 id="3.2-srcmodelsanimal.ts">3.2 — <code>src&#47;models&#47;Animal.ts</code></h3>
+<p>Definiamo un <strong>tipo per i dati in ingresso</strong> e annotiamo proprietà e metodi. Nota
+il regalo di Prisma: importiamo il tipo della riga del DB (<code>PrismaAnimal</code>) già
+pronto, invece di descriverlo a mano.</p>
+<pre><code class="language-ts">&#47;&#47; &#39;import type&#39; importa SOLO il tipo (sparisce a runtime): qui prendiamo da
+&#47;&#47; Prisma il tipo della riga del DB, così non dobbiamo descriverlo a mano.
+import type { Animal as PrismaAnimal } from "@prisma&#47;client";
+
+&#47;&#47; Un&#39;INTERFACCIA descrive la "forma" dei dati in ingresso (body HTTP o riga DB).
+&#47;&#47; Il "?" rende un campo opzionale; "number | null" significa "numero oppure null".
+export interface AnimalInput {
+  id?: number | null;
+  name: string;
+  species: string;
+  age: number;
+  weightKg?: number | null; &#47;&#47; campo aggiunto nell&#39;esercizio della GUIDA (opzionale)
+  enclosureId?: number | null;
+}
+
+export default class Animal {
+  &#47;&#47; In strict ogni proprietà va DICHIARATA con il suo tipo. Nota: qui i campi NON
+  &#47;&#47; sono opzionali (niente "?"): dopo il costruttore un Animal ha sempre questi valori.
+  id: number | null;
+  name: string;
+  species: string;
+  age: number;
+  weightKg: number | null;
+  enclosureId: number | null;
+
+  &#47;&#47; Annotiamo il parametro con l&#39;interfaccia: TS controlla che gli passino i campi giusti.
+  constructor({
+    id = null,
+    name,
+    species,
+    age,
+    weightKg = null,
+    enclosureId = null,
+  }: AnimalInput) {
+    this.id = id;
+    this.name = name;
+    this.species = species;
+    this.age = age;
+    this.weightKg = weightKg;
+    this.enclosureId = enclosureId;
+  }
+
+  &#47;&#47; ": string[]" dichiara che il metodo restituisce un array di stringhe (gli errori).
+  validate(): string[] {
+    const errors: string[] = [];
+    if (!this.name || typeof this.name !== "string") {
+      errors.push("Il campo &#39;name&#39; e&#39; obbligatorio e deve essere una stringa.");
+    }
+    if (!this.species || typeof this.species !== "string") {
+      errors.push(
+        "Il campo &#39;species&#39; e&#39; obbligatorio e deve essere una stringa.",
+      );
+    }
+    if (!Number.isInteger(this.age) || this.age &#60; 0) {
+      errors.push("Il campo &#39;age&#39; deve essere un intero &#62;= 0.");
+    }
+    &#47;&#47; weightKg è opzionale: lo controlliamo solo se è stato fornito.
+    if (
+      this.weightKg != null &#38;&#38;
+      (typeof this.weightKg !== "number" || this.weightKg &#60;= 0)
+    ) {
+      errors.push(
+        "Il campo &#39;weightKg&#39;, se presente, deve essere un numero &#62; 0.",
+      );
+    }
+    return errors;
+  }
+
+  &#47;&#47; ": boolean" = restituisce vero&#47;falso.
+  isAdult(): boolean {
+    return this.age &#62;= 2;
+  }
+
+  &#47;&#47; toJSON decide la "forma pubblica" dell&#39;animale (la chiama res.json automaticamente).
+  &#47;&#47; Non annotiamo il tipo di ritorno: lo lasciamo dedurre a TS dall&#39;oggetto restituito.
+  toJSON() {
+    return {
+      id: this.id,
+      name: this.name,
+      species: this.species,
+      age: this.age,
+      weightKg: this.weightKg,
+      enclosureId: this.enclosureId,
+      isAdult: this.isAdult(),
+    };
+  }
+
+  &#47;&#47; Metodo STATICO (si chiama su Animal, non su un&#39;istanza): trasforma una riga
+  &#47;&#47; del DB nell&#39;oggetto di dominio. Riceve un PrismaAnimal o null, e
+  &#47;&#47; restituisce un Animal o null (è quello che dice "Animal | null").
+  static fromPrisma(record: PrismaAnimal | null): Animal | null {
+    if (!record) return null;
+    return new Animal({
+      id: record.id,
+      name: record.name,
+      species: record.species,
+      age: record.age,
+      weightKg: record.weightKg, &#47;&#47; Prisma sa già che è "number | null": zero lavoro per noi
+      enclosureId: record.enclosureId,
+    });
+  }
+}
+</code></pre>
+<blockquote>
+<p>Nota: dopo aver aggiunto <code>weightKg</code> allo <code>schema.prisma</code> e lanciato la
+migrazione, il tipo <code>PrismaAnimal</code> <strong>contiene già</strong> <code>weightKg: number | null</code>.
+Per questo <code>record.weightKg</code> qui sopra è tipizzato senza che dobbiamo fare nulla:
+è uno dei regali di Prisma + TypeScript.</p>
+</blockquote>
+<h3 id="3.3-srcrepositoriesanimalrepository.ts">3.3 — <code>src&#47;repositories&#47;AnimalRepository.ts</code></h3>
+<p>Annotiamo i <strong>valori di ritorno</strong> (<code>Promise&#60;Animal[]&#62;</code>, <code>Promise&#60;Animal | null&#62;</code>).
+Qui si vede il vantaggio: l&#8217;editor saprà sempre cosa restituisce ogni metodo.</p>
+<pre><code class="language-ts">import prisma from "..&#47;config&#47;database.js";
+import Animal from "..&#47;models&#47;Animal.js";
+
+export default class AnimalRepository {
+  &#47;&#47; "Promise&#60;Animal[]&#62;" = una promessa che, risolta, dà un array di Animal.
+  &#47;&#47; Annotare i ritorni è il regalo più grande: l&#39;editor sa SEMPRE cosa torna ogni metodo.
+  async findAll(): Promise&#60;Animal[]&#62; {
+    const rows = await prisma.animal.findMany({
+      include: { enclosure: true },
+      orderBy: { id: "asc" },
+    });
+    &#47;&#47; fromPrisma può restituire null SOLO se la riga è null: qui le righe esistono,
+    &#47;&#47; quindi con "!" (non-null assertion) diciamo a TS "fidati, qui è un Animal".
+    return rows.map((row) =&#62; Animal.fromPrisma(row)!);
+  }
+
+  &#47;&#47; "Animal | null": findById può non trovare nulla. Il tipo costringe chi lo usa
+  &#47;&#47; (il service) a gestire il caso "non trovato" — niente più null dimenticati.
+  async findById(id: number): Promise&#60;Animal | null&#62; {
+    const row = await prisma.animal.findUnique({
+      where: { id },
+      include: { enclosure: true },
+    });
+    return Animal.fromPrisma(row);
+  }
+
+  async create(data: Animal): Promise&#60;Animal&#62; {
+    const row = await prisma.animal.create({
+      data: {
+        name: data.name,
+        species: data.species,
+        age: data.age,
+        weightKg: data.weightKg ?? null, &#47;&#47; salva il peso (null se non fornito)
+        enclosureId: data.enclosureId ?? null,
+      },
+      include: { enclosure: true },
+    });
+    return Animal.fromPrisma(row)!;
+  }
+
+  &#47;&#47; "Partial&#60;Animal&#62;" = un oggetto con ALCUNI campi di Animal (tutti opzionali):
+  &#47;&#47; negli update non siamo obbligati a passarli tutti. È un "tipo di utilità" di TS.
+  async update(id: number, data: Partial&#60;Animal&#62;): Promise&#60;Animal&#62; {
+    const row = await prisma.animal.update({
+      where: { id },
+      data,
+      include: { enclosure: true },
+    });
+    return Animal.fromPrisma(row)!;
+  }
+
+  &#47;&#47; "Promise&#60;void&#62;": non restituisce nulla, fa solo l&#39;effetto (cancella).
+  async delete(id: number): Promise&#60;void&#62; {
+    await prisma.animal.delete({ where: { id } });
+  }
+}
+</code></pre>
+<h3 id="3.4-srccontrollersanimalcontroller.ts">3.4 — <code>src&#47;controllers&#47;AnimalController.ts</code></h3>
+<p>Usiamo i tipi <code>Request</code> e <code>Response</code> di Express. E approfittiamo di una comodità
+di TypeScript: scrivere <code>private</code> nel costruttore <strong>crea da solo</strong> la proprietà
+(meno codice ripetuto).</p>
+<pre><code class="language-ts">&#47;&#47; &#39;Request&#39; e &#39;Response&#39; sono i tipi di Express: ci danno autocompletamento su
+&#47;&#47; req.params, req.body, res.status()... e ci avvisano se sbagliamo a usarli.
+import type { Request, Response } from "express";
+import type AnimalService from "..&#47;services&#47;AnimalService.js";
+
+export default class AnimalController {
+  &#47;&#47; Scorciatoia di TypeScript: scrivere "private animalService: AnimalService" nel
+  &#47;&#47; costruttore CREA da solo la proprietà e la assegna. In JS dovevamo scrivere
+  &#47;&#47; a mano "this.animalService = animalService": qui è automatico.
+  constructor(private animalService: AnimalService) {}
+
+  &#47;&#47; ": Promise&#60;void&#62;" = è una funzione async che non restituisce un valore
+  &#47;&#47; (risponde tramite res, non con un return).
+  getAll = async (req: Request, res: Response): Promise&#60;void&#62; =&#62; {
+    const animals = await this.animalService.getAll();
+    res.status(200).json(animals);
+  };
+
+  getById = async (req: Request, res: Response): Promise&#60;void&#62; =&#62; {
+    const id = Number(req.params.id); &#47;&#47; req.params è sempre stringa: convertiamo a numero
+    const animal = await this.animalService.getById(id);
+    res.status(200).json(animal);
+  };
+
+  &#47;&#47; Endpoint aggiunto nello Step 2 (razione di cibo per specie).
+  getRazione = async (req: Request, res: Response): Promise&#60;void&#62; =&#62; {
+    const id = Number(req.params.id);
+    const razione = await this.animalService.getRazione(id);
+    res.status(200).json(razione);
+  };
+
+  create = async (req: Request, res: Response): Promise&#60;void&#62; =&#62; {
+    &#47;&#47; Nota: req.body è di tipo "any" (Express non sa cosa arriva). La validazione
+    &#47;&#47; vera la fa il model dentro il service: è lì che ci fidiamo dei dati.
+    const created = await this.animalService.create(req.body);
+    res.status(201).json(created); &#47;&#47; 201 = Created
+  };
+
+  update = async (req: Request, res: Response): Promise&#60;void&#62; =&#62; {
+    const id = Number(req.params.id);
+    const updated = await this.animalService.update(id, req.body);
+    res.status(200).json(updated);
+  };
+
+  delete = async (req: Request, res: Response): Promise&#60;void&#62; =&#62; {
+    const id = Number(req.params.id);
+    await this.animalService.delete(id);
+    res.status(204).send(); &#47;&#47; 204 = No Content
+  };
+}
+</code></pre>
+<h3 id="3.5-middleware-routes-app-server-le-modifiche-chiave">3.5 — middleware, routes, app, server (le modifiche chiave)</h3>
+<p><code>src&#47;middleware&#47;asyncHandler.ts</code>:</p>
+<pre><code class="language-ts">&#47;&#47; &#39;RequestHandler&#39; è il tipo di un handler Express (req, res, next). Usandolo come
+&#47;&#47; tipo del parametro E del ritorno, diciamo: "ricevo un handler, restituisco un handler".
+import type { RequestHandler } from "express";
+
+export default function asyncHandler(fn: RequestHandler): RequestHandler {
+  &#47;&#47; Avvolgiamo l&#39;handler: se la Promise va in errore, lo passiamo a next()
+  &#47;&#47; così finisce nell&#39;errorHandler centralizzato. (Identico a prima, ma ora tipizzato.)
+  return (req, res, next) =&#62; {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
+}
+</code></pre>
+<p><code>src&#47;middleware&#47;errorHandler.ts</code> — l&#8217;errore in un catch&#47;middleware ha tipo
+sconosciuto, quindi lo tipiamo <code>any</code> (è uno dei pochi punti dove va bene):</p>
+<pre><code class="language-ts">import type { Request, Response, NextFunction } from "express";
+import { AppError } from "..&#47;errors&#47;AppError.js";
+
+&#47;&#47; La rotta non esiste: rispondiamo 404. Tipi su req&#47;res, ritorno void.
+export function notFoundHandler(req: Request, res: Response): void {
+  &#47;* ...uguale... *&#47;
+}
+
+&#47;&#47; &#39;err: any&#39; è una scelta consapevole: in un middleware di errore non sappiamo
+&#47;&#47; in anticipo che tipo di errore arriva (un AppError dell&#39;app, un errore Prisma,
+&#47;&#47; un bug...). &#39;any&#39; qui ci lascia leggere err.code&#47;err.message senza litigare col
+&#47;&#47; compilatore. È uno dei POCHI punti dove &#39;any&#39; è accettabile.
+export function errorHandler(
+  err: any,
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  &#47;&#47; ...corpo identico a prima (instanceof AppError, codici Prisma P2025&#47;P2002, 500)...
+}
+</code></pre>
+<p><code>src&#47;routes&#47;animalRoutes.ts</code>:</p>
+<pre><code class="language-ts">import { Router } from "express";
+import asyncHandler from "..&#47;middleware&#47;asyncHandler.js";
+&#47;&#47; &#39;import type&#39; perché ci serve solo come ANNOTAZIONE del parametro (sparisce a runtime).
+import type AnimalController from "..&#47;controllers&#47;AnimalController.js";
+
+&#47;&#47; Riceve il controller già pronto (dependency injection) e restituisce un Router.
+export default function createAnimalRouter(
+  animalController: AnimalController,
+): Router {
+  const router = Router();
+  router.get("&#47;", asyncHandler(animalController.getAll));
+  router.get("&#47;:id&#47;razione", asyncHandler(animalController.getRazione)); &#47;&#47; Step 2
+  &#47;&#47; ...resto uguale (getById, create, update, delete)...
+  return router;
+}
+</code></pre>
+<p><code>src&#47;server.ts</code> — la porta arriva da una variabile d&#8217;ambiente (sempre stringa o
+undefined), quindi la convertiamo in numero e la annotiamo come tale:</p>
+<pre><code class="language-ts">&#47;&#47; "const PORT: number" dichiara esplicitamente che PORT è un numero.
+&#47;&#47; Number(...) converte la stringa; "|| 3000" è il default se la variabile manca.
+const PORT: number = Number(process.env.PORT) || 3000;
+</code></pre>
+<p>In <code>src&#47;app.ts</code> non serve quasi nulla: gli <code>import</code> hanno già il <code>.js</code>, le classi
+sono già tipizzate. Eventuali errori rossi qui di solito spariscono appena hai
+tipizzato i file che importa.</p>
+<h3 id="3.6-i-file-gemelli-stessa-ricetta">3.6 — I file &#8220;gemelli&#8221; (stessa ricetta)</h3>
+<p>Applica lo stesso schema a: <code>models&#47;Enclosure.ts</code> (come <code>Animal</code>),
+<code>repositories&#47;EnclosureRepository.ts</code>, <code>services&#47;EnclosureService.ts</code> (annota
+parametri e ritorni), <code>controllers&#47;EnclosureController.ts</code>,
+<code>routes&#47;enclosureRoutes.ts</code>, <code>config&#47;database.ts</code> (di solito non serve nulla) e
+<code>prisma&#47;seed.ts</code>. Anche i due laboratori <code>src&#47;lab&#47;liskov.ts</code> e
+<code>src&#47;lab&#47;capacita.ts</code> diventano <code>.ts</code>: li eseguirai con <code>tsx src&#47;lab&#47;liskov.ts</code>.</p>
+<h3 id="3.7-i-file-aggiunti-negli-step-solid">3.7 — I file aggiunti negli step SOLID</h3>
+<p>Se hai seguito il <code>030-PIANO-SOLID.md</code>, hai creato anche questi file: ecco
+come si tipizzano.</p>
+<p><code>src&#47;services&#47;AuditLogger.ts</code> (Step 1):</p>
+<pre><code class="language-ts">export default class AuditLogger {
+  &#47;&#47; &#39;Record&#60;string, unknown&#62;&#39; = "un oggetto con chiavi stringa e valori qualsiasi".
+  log(azione: string, dettagli: Record&#60;string, unknown&#62;): void {
+    const voce = { quando: new Date().toISOString(), azione, ...dettagli };
+    console.log("[AUDIT]", JSON.stringify(voce));
+  }
+}
+</code></pre>
+<p><code>src&#47;diets&#47;Diet.ts</code> (Step 2): definiamo anche un tipo per la razione restituita.</p>
+<pre><code class="language-ts">import type Animal from "..&#47;models&#47;Animal.js";
+
+export interface Razione {
+  tipo: string;
+  kg: number;
+}
+
+export class Diet {
+  razioneGiornaliera(animal: Animal): Razione {
+    throw new Error("Implementami in una sottoclasse");
+  }
+}
+export class Carnivoro extends Diet {
+  razioneGiornaliera(animal: Animal): Razione {
+    return { tipo: "carne", kg: animal.age * 2 };
+  }
+}
+export class Erbivoro extends Diet {
+  razioneGiornaliera(animal: Animal): Razione {
+    return { tipo: "fieno", kg: 5 };
+  }
+}
+export class Onnivoro extends Diet {
+  razioneGiornaliera(animal: Animal): Razione {
+    return { tipo: "misto", kg: 3 };
+  }
+}
+
+&#47;&#47; &#39;Record&#60;string, Diet&#62;&#39; = mappa da nome-specie a una Dieta.
+const PER_SPECIE: Record&#60;string, Diet&#62; = {
+  Leone: new Carnivoro(),
+  Zebra: new Erbivoro(),
+  Giraffa: new Erbivoro(),
+  Gorilla: new Onnivoro(),
+  Pappagallo: new Onnivoro(),
+  Pinguino: new Carnivoro(),
+};
+
+export function dietaPerSpecie(species: string): Diet {
+  return PER_SPECIE[species] ?? new Erbivoro();
+}
+</code></pre>
+<p><code>src&#47;services&#47;AnimalService.ts</code> (con tutte le aggiunte degli step: <code>auditLogger</code>,
+<code>notifier</code>, <code>getRazione</code>, e <code>weightKg</code> che scorre negli update). Nota i tipi
+iniettati nel costruttore: dipendiamo dall&#8217;<strong>interfaccia</strong> <code>Notifier</code>, non da una
+classe concreta (è la D di SOLID — vedi Parte 6).</p>
+<pre><code class="language-ts">import Animal, { type AnimalInput } from "..&#47;models&#47;Animal.js";
+import type AnimalRepository from "..&#47;repositories&#47;AnimalRepository.js";
+import type EnclosureRepository from "..&#47;repositories&#47;EnclosureRepository.js";
+import type AuditLogger from ".&#47;AuditLogger.js";
+import type { Notifier } from "..&#47;notifiers&#47;Notifier.js";
+import { dietaPerSpecie } from "..&#47;diets&#47;Diet.js";
+import {
+  NotFoundError,
+  ValidationError,
+  ConflictError,
+} from "..&#47;errors&#47;AppError.js";
+
+export default class AnimalService {
+  constructor(
+    private animalRepository: AnimalRepository,
+    private enclosureRepository: EnclosureRepository,
+    private auditLogger: AuditLogger,
+    private notifier: Notifier,
+  ) {}
+
+  async getAll(): Promise&#60;Animal[]&#62; {
+    return this.animalRepository.findAll();
+  }
+
+  async getById(id: number): Promise&#60;Animal&#62; {
+    const animal = await this.animalRepository.findById(id);
+    if (!animal) throw new NotFoundError(`Animale con id ${id} non trovato.`);
+    return animal;
+  }
+
+  async getRazione(id: number) {
+    const animal = await this.getById(id);
+    const dieta = dietaPerSpecie(animal.species);
+    return {
+      animale: animal.name,
+      specie: animal.species,
+      razione: dieta.razioneGiornaliera(animal),
+    };
+  }
+
+  async create(payload: AnimalInput): Promise&#60;Animal&#62; {
+    const animal = new Animal(payload);
+    const errors = animal.validate();
+    if (errors.length &#62; 0) throw new ValidationError(errors.join(" "));
+    if (animal.enclosureId != null)
+      await this.#assertEnclosureHasRoom(animal.enclosureId);
+
+    const creato = await this.animalRepository.create(animal);
+    this.auditLogger.log("ANIMALE_CREATO", {
+      id: creato.id,
+      nome: creato.name,
+    });
+
+    if (creato.enclosureId != null) {
+      const recinto = await this.enclosureRepository.findById(
+        creato.enclosureId,
+      );
+      if (recinto &#38;&#38; recinto.isFull()) {
+        this.notifier.invia(`Il recinto "${recinto.name}" è ora pieno!`);
+      }
+    }
+    return creato;
+  }
+
+  async update(id: number, payload: AnimalInput): Promise&#60;Animal&#62; {
+    const existing = await this.animalRepository.findById(id);
+    if (!existing) throw new NotFoundError(`Animale con id ${id} non trovato.`);
+
+    const merged = new Animal({ ...existing, ...payload, id });
+    const errors = merged.validate();
+    if (errors.length &#62; 0) throw new ValidationError(errors.join(" "));
+
+    if (
+      payload.enclosureId != null &#38;&#38;
+      payload.enclosureId !== existing.enclosureId
+    ) {
+      await this.#assertEnclosureHasRoom(payload.enclosureId);
+    }
+
+    return this.animalRepository.update(id, {
+      name: merged.name,
+      species: merged.species,
+      age: merged.age,
+      weightKg: merged.weightKg, &#47;&#47; 👈 il peso passa anche negli update
+      enclosureId: merged.enclosureId,
+    });
+  }
+
+  async delete(id: number): Promise&#60;void&#62; {
+    const existing = await this.animalRepository.findById(id);
+    if (!existing) throw new NotFoundError(`Animale con id ${id} non trovato.`);
+    await this.animalRepository.delete(id);
+  }
+
+  async #assertEnclosureHasRoom(enclosureId: number): Promise&#60;void&#62; {
+    const enclosure = await this.enclosureRepository.findById(enclosureId);
+    if (!enclosure)
+      throw new ValidationError(`Il recinto con id ${enclosureId} non esiste.`);
+    if (enclosure.isFull()) {
+      throw new ConflictError(
+        `Il recinto "${enclosure.name}" e&#39; pieno (capienza ${enclosure.capacity}).`,
+      );
+    }
+  }
+}
+</code></pre>
+<blockquote>
+<p>Il file <code>src&#47;notifiers&#47;Notifier.ts</code> lo trasformiamo in <strong>interfaccia</strong> vera nella
+Parte 6 qui sotto: è il momento in cui la D di SOLID smette di essere un &#8220;trucco&#8221;
+e diventa un costrutto del linguaggio.</p>
+</blockquote>
+<hr/>
+<h2 id="parte-5-controlla-i-tipi-ed-esegui">Parte 5 — Controlla i tipi ed esegui</h2>
+<pre><code class="language-bash">npm run typecheck   # controlla TUTTI i tipi senza eseguire: punta a "zero errori"
+npm run dev         # avvia il server con tsx (ricarica a ogni salvataggio)
+</code></pre>
+<p>Poi le solite prove:</p>
+<pre><code class="language-bash">curl http:&#47;&#47;localhost:3000&#47;api&#47;animals
+</code></pre>
+<p>Tutto deve funzionare <strong>identico</strong> a prima: abbiamo cambiato la &#8220;pelle&#8221; (i tipi),
+non il comportamento.</p>
+<hr/>
+<h2 id="parte-6-il-regalo-di-typescript-per-solid-i-contratti-diventano-veri">Parte 6 — 🎁 Il regalo di TypeScript per SOLID: i contratti diventano veri</h2>
+<p>Ricordi che nel piano SOLID, per la <strong>I</strong> e la <strong>D</strong>, abbiamo usato dei &#8220;trucchi&#8221;
+(classi-base che lanciano <code>throw new Error(&#39;implementami&#39;)</code>)? In TypeScript quel
+contratto si scrive sul serio, con <code>interface</code>.</p>
+<p><strong>Esempio (Dependency Inversion):</strong> se hai fatto lo Step 5, il <code>Notifier</code> può
+diventare un&#8217;interfaccia vera:</p>
+<pre><code class="language-ts">&#47;&#47; src&#47;notifiers&#47;Notifier.ts
+export interface Notifier {
+  invia(messaggio: string): void; &#47;&#47; IL CONTRATTO, senza implementazione
+}
+
+export class ConsoleNotifier implements Notifier {
+  &#47;&#47; "implements" = "rispetto il contratto"
+  invia(messaggio: string): void {
+    console.log("[NOTIFICA]", messaggio);
+  }
+}
+</code></pre>
+<p>Differenza enorme rispetto a JS: se una classe dichiara <code>implements Notifier</code> ma si
+dimentica il metodo <code>invia</code>, <strong>TypeScript ti dà errore in fase di scrittura</strong>, non
+a runtime. Il &#8220;promemoria&#8221; non è più un errore lanciato a mano: è il compilatore.</p>
+<p>Stessa idea per disaccoppiare il service dal database (sempre DIP): puoi definire
+un&#8217;interfaccia per il repository e far dipendere il service da <strong>quella</strong>, non
+dalla classe Prisma concreta:</p>
+<pre><code class="language-ts">export interface IAnimalRepository {
+  findAll(): Promise&#60;Animal[]&#62;;
+  findById(id: number): Promise&#60;Animal | null&#62;;
+  create(data: Animal): Promise&#60;Animal&#62;;
+  &#47;&#47; ...
+}
+</code></pre>
+<p>Così nei test puoi passare un <code>FakeAnimalRepository implements IAnimalRepository</code>
+senza database, e il service non vede la differenza. Questa è la <strong>D</strong> di SOLID,
+finalmente espressa con un costrutto del linguaggio.</p>
+<hr/>
+<h2 id="parte-7-errori-tipici-e-come-risolverli">Parte 7 — Errori tipici (e come risolverli)</h2>
+<ul>
+<li><strong>&#8220;Property &#8216;x&#8217; has no initializer&#8230;&#8221;</strong> → in <code>strict</code> devi <strong>dichiarare</strong> la
+proprietà nella classe (vedi <code>AppError</code>&#47;<code>Animal</code>) e assegnarla nel costruttore.</li>
+<li><strong>&#8220;Parameter &#8216;req&#8217; implicitly has an &#8216;any&#8217; type&#8221;</strong> → mancano i tipi: annota
+(<code>req: Request</code>) o controlla di aver installato <code>@types&#47;express</code>.</li>
+<li><strong>&#8220;Cannot find module &#8216;..&#47;x&#8217; or its type declarations&#8221;</strong> → quasi sempre hai
+scritto l&#8217;import <strong>senza</strong> <code>.js</code>. Ricorda: l&#8217;import resta con <code>.js</code>.</li>
+<li><strong>&#8220;Object is possibly &#8216;null&#8217;&#8221;</strong> → TS ti avvisa che un valore può essere null:
+gestiscilo con un controllo (<code>if (!x) ...</code>) o, quando sei certo, con <code>x!</code>.</li>
+<li><strong>Errori su <code>err.code</code> nell&#8217;errorHandler</strong> → tipizza <code>err</code> come <code>any</code> (è uno dei
+rari punti accettabili) oppure usa il tipo <code>Prisma.PrismaClientKnownRequestError</code>.</li>
+</ul>
+<hr/>
+<h2 id="riepilogo-dei-comandi">Riepilogo dei comandi</h2>
+<pre><code class="language-bash">npm install -D typescript tsx @types&#47;node @types&#47;express   # 1. strumenti
+# crea tsconfig.json e aggiorna gli script (Parte 2)
+find src -name &#39;*.js&#39; -exec sh -c &#39;mv "$0" "${0%.js}.ts"&#39; {} \;  # 2. rinomina
+mv prisma&#47;seed.js prisma&#47;seed.ts
+# 3. aggiungi i tipi file per file (Parte 4)
+npm run typecheck    # 4. controlla i tipi
+npm run dev          # 5. esegui
+</code></pre>
+<blockquote>
+<p>In una frase: <strong>TypeScript non cambia cosa fa il programma, cambia cosa il
+computer riesce a verificare per te prima di eseguirlo.</strong></p>
+</blockquote>
+<hr/>
+<h2 id="prossimo-passo-ricostruisci-lo-stesso-zoo-in-laravel-php">⏭️ Prossimo passo: ricostruisci lo stesso zoo in Laravel (PHP)</h2>
+<p>Hai completato tutto il percorso Node&#47;TypeScript: avvio, architettura, SOLID e tipi.
+Il passo successivo è <strong>rifare lo stesso zoo in un altro stack</strong>, per vedere gli
+stessi principi (classi, SOLID, dependency injection) realizzati con scelte diverse
+— ad esempio l&#8217;ORM <em>Active Record</em> di Eloquent al posto del pattern Repository.</p>
+<p>👉 <strong>Apri il progetto <code>zoo-backend-laravel</code></strong> (la cartella accanto a questa) e parti
+dal suo file <strong><code>00-INIZIA-DA-QUI.md</code></strong>: ti guida con Docker&#47;Sail nella ricostruzione
+in PHP e nel confronto riga-per-riga con la versione TypeScript.</p>
+<blockquote>
+<p>⚠️ Non è una conversione automatica del codice: Laravel è un altro linguaggio e
+framework, quindi è un <strong>progetto nuovo</strong>. Quello che porti con te non è la
+sintassi, ma i <strong>concetti</strong> — ed è esattamente il punto del confronto.</p>
+</blockquote>
+<p>Buon lavoro! 🦁</p>

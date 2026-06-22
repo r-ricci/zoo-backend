@@ -14,5 +14,3 @@ src/generated
 # Log e file di sistema
 **/*.log
 **/.DS_Store
-
-**/*.md.*

@@ -1,0 +1,546 @@
+<h1 id="guida-passo-passo-zoo-backend-in-locale-senza-docker">🦁 Guida passo-passo — Zoo Backend in locale (senza Docker)</h1>
+<blockquote>
+<p>📍 <strong>Sei qui: passo 1 di 4.</strong> Nuovo&#47;a al progetto? Parti da <code>..&#47;00-INIZIA-DA-QUI.md</code>.
+Dopo questa guida → <code>020-ARCHITETTURA.md</code> (capire l&#8217;architettura).</p>
+</blockquote>
+<p>Questa guida ti porta da <strong>zero</strong> a un&#8217;API funzionante sul tuo computer, spiegando
+<strong>cosa fa ogni comando e perché</strong>. Alla fine c&#8217;è la parte più importante per
+lavorare in autonomia: <strong>come ricreare&#47;aggiornare Prisma quando aggiungi o
+modifichi un modello</strong>.</p>
+<p>Stack: <strong>Node.js + Express + SQLite + Prisma</strong>, codice organizzato a <strong>classi</strong>.</p>
+<hr/>
+<h2 id="cos-questo-progetto-in-parole-semplici">Cos&#8217;è questo progetto, in parole semplici</h2>
+<p>Costruiamo un <strong>backend</strong>: un programma che sta in ascolto e risponde a richieste.
+In questo caso gestisce uno <strong>zoo</strong> con due &#8220;cose&#8221;: gli <strong>animali</strong> e i <strong>recinti</strong>
+(un recinto contiene molti animali).</p>
+<p>Il backend espone una <strong>API REST</strong>: una serie di indirizzi (URL) che un programma
+client (il browser, <code>curl</code>, Postman) può chiamare per leggere o modificare i dati.
+Esempio: <code>GET http:&#47;&#47;localhost:3000&#47;api&#47;animals</code> restituisce la lista degli animali
+in formato <strong>JSON</strong> (un testo strutturato).</p>
+<p>Le operazioni tipiche si chiamano <strong>CRUD</strong>: Create (crea), Read (leggi), Update
+(aggiorna), Delete (cancella). Le faremo sia sugli animali sia sui recinti.</p>
+<hr/>
+<h2 id="glossario-lampo">Glossario lampo</h2>
+<p>Leggi questi termini una volta: torneranno spesso.</p>
+<ul>
+<li><strong>Node.js</strong> — il &#8220;motore&#8221; che esegue JavaScript fuori dal browser.</li>
+<li><strong>npm</strong> — il gestore di pacchetti di Node: scarica le librerie e lancia gli
+&#8220;script&#8221; definiti in <code>package.json</code>.</li>
+<li><strong>Express</strong> — la libreria che gestisce le richieste web (rotte, richiesta&#47;risposta).</li>
+<li><strong>SQLite</strong> — un database che vive in un singolo file: zero server da gestire.</li>
+<li><strong>Prisma</strong> — l&#8217;<strong>ORM</strong>: una libreria che fa parlare il codice col database usando
+oggetti e metodi (<code>prisma.animal.findMany()</code>) invece di SQL scritto a mano.</li>
+<li><strong>ORM</strong> — &#8220;Object-Relational Mapping&#8221;: traduce tra oggetti del codice e tabelle del DB.</li>
+<li><strong>Migrazione</strong> — un file che descrive come creare&#47;modificare una tabella (il &#8220;Git&#8221;
+della struttura del database).</li>
+<li><strong>Seed</strong> — script che riempie il database con dati di esempio.</li>
+<li><strong>Endpoint</strong> — un singolo indirizzo dell&#8217;API (es. <code>GET &#47;api&#47;animals&#47;1</code>).</li>
+<li><strong>JSON</strong> — il formato di testo con cui l&#8217;API scambia i dati.</li>
+<li><strong>Middleware</strong> — codice che intercetta la richiesta prima&#47;dopo (es. per leggere
+il JSON del body o gestire gli errori).</li>
+<li><strong>ES Modules</strong> — la sintassi moderna <code>import</code>&#47;<code>export</code> (al posto di <code>require</code>).</li>
+<li><strong>Classe</strong> — uno &#8220;stampo&#8221; che unisce dati e comportamenti: è il cuore di questa
+lezione (vedi <code>020-ARCHITETTURA.md</code> e <code>030-PIANO-SOLID.md</code>).</li>
+</ul>
+<hr/>
+<h2 id="come-organizzato-il-codice-la-bussola-in-breve">Come è organizzato il codice (la bussola, in breve)</h2>
+<p>Non serve capirlo a fondo ora — è solo la mappa per non perderti mentre avvii il
+progetto. Una richiesta attraversa il codice così, dall&#8217;esterno verso il database:</p>
+<pre><code>richiesta HTTP → route → controller → service → repository → database (SQLite)
+                 (URL)   (HTTP)       (regole)   (query)
+</code></pre>
+<p>In una riga: ogni livello fa <strong>una cosa sola</strong> (la route dice <em>dove</em>, il controller
+risponde in HTTP, il service decide <em>cosa è permesso</em>, il repository parla col DB).</p>
+<blockquote>
+<p>Il <strong>perché</strong> di questa struttura — e cosa toccare quando aggiungi una
+funzionalità — è spiegato per bene nel passo 2, <code>020-ARCHITETTURA.md</code>. Per ora
+tienila come bussola e prosegui con l&#8217;avvio.</p>
+</blockquote>
+<hr/>
+<h2 id="parte-1-cosa-ti-serve-installato-una-volta-sola">Parte 1 — Cosa ti serve installato (una volta sola)</h2>
+<h3 id="1.-node.js-versione-20-o-superiore">1. Node.js (versione 20 o superiore)</h3>
+<p>Node è il &#8220;motore&#8221; che esegue JavaScript fuori dal browser. Express e Prisma
+girano dentro Node.</p>
+<p>Verifica se ce l&#8217;hai già:</p>
+<pre><code class="language-bash">node --version
+npm --version
+</code></pre>
+<ul>
+<li>Se vedi due numeri di versione (es. <code>v20.x</code> e <code>10.x</code>), sei a posto.</li>
+<li>Se ricevi &#8220;command not found&#8221;, scarica Node 20 LTS da <a href="https://nodejs.org">https:&#47;&#47;nodejs.org</a> e reinstalla.</li>
+</ul>
+<blockquote>
+<p><code>npm</code> è il <strong>gestore di pacchetti</strong> di Node: scarica le librerie (Express,
+Prisma&#8230;) e legge gli &#8220;script&#8221; definiti in <code>package.json</code>.</p>
+</blockquote>
+<p>Non serve altro: SQLite <strong>non</strong> va installato a parte, è incluso in Prisma.</p>
+<hr/>
+<h2 id="parte-2-preparare-il-progetto-5-comandi">Parte 2 — Preparare il progetto (5 comandi)</h2>
+<p>Apri il terminale <strong>dentro la cartella <code>zoo-backend-local</code></strong>.</p>
+<h3 id="passo-1.1-crea-il-file-di-configurazione-.env">Passo 1.1 — Crea il file di configurazione <code>.env</code></h3>
+<pre><code class="language-bash">cp .env.example .env
+</code></pre>
+<p><strong>Perché:</strong> il file <code>.env</code> contiene le variabili d&#8217;ambiente (la posizione del
+database, la porta). Lo teniamo separato dal codice così possiamo cambiarlo
+senza toccare i file <code>.js</code>. Non finisce su Git perché può contenere segreti.</p>
+<h3 id="passo-1.2-installa-le-dipendenze">Passo 1.2 — Installa le dipendenze</h3>
+<pre><code class="language-bash">npm install
+</code></pre>
+<p><strong>Perché:</strong> legge <code>package.json</code> e scarica nella cartella <code>node_modules&#47;</code> tutte
+le librerie elencate (Express, <code>@prisma&#47;client</code>, la CLI <code>prisma</code>). Crea anche il
+file <code>package-lock.json</code> che &#8220;fotografa&#8221; le versioni esatte: così sul pc di
+un&#8217;altra persona verranno installate le <strong>stesse</strong> versioni.</p>
+<blockquote>
+<p>⚠️ <code>node_modules&#47;</code> può pesare centinaia di MB: NON va su Git (è già nel
+<code>.gitignore</code>). Si ricrea sempre con <code>npm install</code>.</p>
+</blockquote>
+<h3 id="passo-1.3-crea-il-database-e-le-tabelle-prima-migrazione">Passo 1.3 — Crea il database e le tabelle (prima migrazione)</h3>
+<pre><code class="language-bash">npx prisma migrate dev --name init
+</code></pre>
+<p><strong>Cosa succede, in ordine:</strong></p>
+<ol>
+<li>Prisma legge <code>prisma&#47;schema.prisma</code> (la descrizione dei dati).</li>
+<li>Genera un file SQL dentro <code>prisma&#47;migrations&#47;</code> (lo storico delle modifiche al DB).</li>
+<li>Esegue quell&#8217;SQL → crea il file <code>prisma&#47;dev.db</code> con le tabelle <code>Animal</code> ed <code>Enclosure</code>.</li>
+<li>Rigenera automaticamente il <strong>Prisma Client</strong> (il codice con cui interroghi il DB).</li>
+</ol>
+<p><strong>Perché si usano le &#8220;migrazioni&#8221;:</strong> una migrazione è un file che registra <strong>una</strong>
+modifica alla struttura del database (creare una tabella, aggiungere una colonna…).
+Sono il <em>&#8220;Git del database&#8221;</em>: come Git tiene lo storico del codice, le migrazioni
+tengono lo storico della <strong>struttura</strong> dei dati, e si riapplicano sempre nello
+stesso ordine.</p>
+<p>Esempio concreto. Immagina questa sequenza nel tempo, un file per ogni passo dentro
+<code>prisma&#47;migrations&#47;</code>:</p>
+<ol>
+<li><code>init</code> → crea le tabelle <code>Animal</code> ed <code>Enclosure</code>.</li>
+<li><code>aggiunto-peso</code> → aggiunge la colonna <code>weightKg</code> ad <code>Animal</code>.</li>
+<li><code>aggiunto-keeper</code> → crea la tabella <code>Keeper</code>.</li>
+</ol>
+<p>Quando un&#8217;altra persona clona il progetto e lancia <code>prisma migrate</code>, Prisma
+riapplica questi file <strong>in quest&#8217;ordine</strong> (1 → 2 → 3) e ottiene un database
+identico al tuo, senza toccare nulla a mano. Se invece avessi modificato il
+database &#8220;a mano&#8221;, nessuno saprebbe replicare quei passaggi: ecco perché le
+migrazioni sono importanti.</p>
+<p><code>--name init</code> è solo l&#8217;<strong>etichetta leggibile</strong> di questa prima migrazione: scrivi
+ciò che descrive il cambiamento (es. la prossima volta <code>--name aggiunto-peso</code>).</p>
+<blockquote>
+<p>Dopo questo comando il database esiste con le tabelle, ma è <strong>vuoto</strong>: i dati
+di esempio li carichiamo noi nel passo successivo. (Ogni comando fa una cosa
+sola: questo crea le tabelle, il prossimo mette i dati.)</p>
+</blockquote>
+<h3 id="passo-1.4-popola-con-dati-di-esempio-seed">Passo 1.4 — Popola con dati di esempio (seed)</h3>
+<pre><code class="language-bash">npm run seed
+</code></pre>
+<p><strong>Perché:</strong> riempie il database con recinti e animali di esempio, così puoi
+subito provare le <code>GET</code> senza dover creare tutto a mano. Lo script è in
+<code>prisma&#47;seed.js</code>. Puoi rilanciarlo quando vuoi per ricaricare i dati: prima
+svuota le tabelle e poi reinserisce, quindi il risultato è sempre lo stesso.</p>
+<h3 id="passo-1.5-avvia-il-server">Passo 1.5 — Avvia il server</h3>
+<pre><code class="language-bash">npm run dev
+</code></pre>
+<p><strong>Perché:</strong> <code>npm run dev</code> lancia <code>node --watch src&#47;server.js</code>. Il flag <code>--watch</code>
+riavvia il server da solo ogni volta che salvi un file: comodissimo mentre
+sviluppi. (In &#8220;produzione&#8221; si userebbe <code>npm start</code>, senza auto-reload.)</p>
+<p>Vedrai:</p>
+<pre><code>🦁 Zoo API in ascolto su http:&#47;&#47;localhost:3000
+</code></pre>
+<p>Lascia questo terminale aperto: è il server in esecuzione. Per fermarlo: <code>Ctrl + C</code>.</p>
+<hr/>
+<h2 id="parte-3-provare-che-funziona">Parte 3 — Provare che funziona</h2>
+<p>Apri un <strong>secondo</strong> terminale (il primo ha il server acceso) e prova:</p>
+<pre><code class="language-bash"># Il server è vivo?
+curl http:&#47;&#47;localhost:3000&#47;health
+
+# Lista degli animali
+curl http:&#47;&#47;localhost:3000&#47;api&#47;animals
+
+# Lista dei recinti (con posti liberi calcolati)
+curl http:&#47;&#47;localhost:3000&#47;api&#47;enclosures
+
+# Crea un animale nel recinto 1
+curl -X POST http:&#47;&#47;localhost:3000&#47;api&#47;animals \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"name":"Simba","species":"Leone","age":4,"enclosureId":1}&#39;
+</code></pre>
+<p>In alternativa puoi vedere&#47;modificare i dati con una comoda interfaccia grafica:</p>
+<pre><code class="language-bash">npm run studio
+</code></pre>
+<p>Apre <strong>Prisma Studio</strong> nel browser (<a href="http://localhost:5555">http:&#47;&#47;localhost:5555</a>).</p>
+<h4 id="come-funziona-npm-run-studio-e-da-dove-arriva">Come funziona <code>npm run studio</code> (e da dove arriva)</h4>
+<p>Non abbiamo installato nessun pacchetto chiamato &#8220;studio&#8221;. Funziona così:</p>
+<ul>
+<li><code>npm run studio</code> esegue lo script definito nel <code>package.json</code>:
+<code>json
+"studio": "prisma studio"
+</code>
+cioè è solo una scorciatoia per lanciare il comando <code>prisma studio</code>.</li>
+<li><strong>Prisma Studio non è una dipendenza a parte: è un comando incluso nella CLI di
+Prisma.</strong> La CLI è il pacchetto <code>prisma</code>, che abbiamo installato tra le
+<code>devDependencies</code> (lo vedi nel <code>package.json</code>, insieme a <code>tsx</code>, <code>typescript</code>…).
+Lo stesso pacchetto fornisce anche <code>prisma migrate</code>, <code>prisma generate</code>, ecc.:
+stesso strumento, comandi diversi.</li>
+<li>Quando lanci il comando, la CLI <strong>avvia un piccolo server web locale</strong> e apre la
+GUI nel browser (di solito su <code>http:&#47;&#47;localhost:5555</code>). Per sapere quale database
+mostrare legge la variabile <code>DATABASE_URL</code> dal file <code>.env</code> (lo stesso DB che usa
+l&#8217;app). Quando chiudi il terminale o premi <code>Ctrl + C</code>, quel server si spegne.</li>
+</ul>
+<blockquote>
+<p>Da non confondere: <strong><code>prisma</code></strong> (CLI, in devDependencies) dà i comandi come
+<code>studio</code>; <strong><code>@prisma&#47;client</code></strong> (in dependencies) è invece il codice che usi
+<em>dentro l&#8217;app</em> per fare le query.</p>
+</blockquote>
+<hr/>
+<h2 id="parte-4-aggiungere-o-modificare-un-modello-il-flusso-da-imparare">Parte 4 — ⭐ Aggiungere o modificare un MODELLO (il flusso da imparare)</h2>
+<p>Questa è la parte che userai di continuo. La regola d&#8217;oro:</p>
+<blockquote>
+<p><strong>Non si toccano mai le tabelle a mano. Si modifica <code>schema.prisma</code> e si crea
+una migrazione.</strong> Così lo schema, il database e il codice restano allineati.</p>
+</blockquote>
+<p>Il ciclo è sempre lo stesso, <strong>3 mosse</strong>:</p>
+<pre><code>1) Modifico  prisma&#47;schema.prisma
+2) npx prisma migrate dev --name &#60;nome-modifica&#62;     (aggiorna il DB + rigenera il Client)
+3) Uso i nuovi campi&#47;modelli nel codice
+</code></pre>
+<h3 id="perch-le-migrazioni-sono-fondamentali-questo-il-cuore-della-lezione">Perché le migrazioni sono fondamentali (questo è il cuore della lezione)</h3>
+<p>Una <strong>migrazione</strong> è un file che registra <strong>una</strong> modifica alla struttura del
+database (creare una tabella, aggiungere&#47;togliere una colonna, una relazione…).
+Ogni file vive in <code>prisma&#47;migrations&#47;</code>, ha un nome con data e descrizione, e
+contiene l&#8217;SQL che Prisma esegue. È un concetto centrale nella programmazione
+moderna, non un dettaglio di Prisma: lo ritrovi in Laravel, Django, Rails, ecc.</p>
+<p>Capire <em>perché</em> esistono ti chiarisce tutto il resto:</p>
+<ol>
+<li><strong>Riproducibilità.</strong> Il database non è codice: non lo metti su Git &#8220;com&#8217;è&#8221;. Le
+migrazioni invece <strong>sì</strong>. Chiunque clona il progetto e lancia <code>prisma migrate</code>
+ottiene <strong>esattamente</strong> la stessa struttura, sul proprio PC, in test e in
+produzione. Niente più &#8220;sul mio computer funziona&#8221;.</li>
+<li><strong>Lavoro in gruppo.</strong> Se due persone modificano i dati, le loro migrazioni si
+accumulano in ordine cronologico. Ognuno, facendo <code>migrate</code>, applica quelle che
+gli mancano, <strong>nello stesso ordine</strong> — e tutti restano allineati.</li>
+<li><strong>Storico (il &#8220;Git del database&#8221;).</strong> Apri <code>prisma&#47;migrations&#47;</code> e leggi la
+<em>storia</em> della struttura dati: cosa è cambiato, quando, in che sequenza. Come i
+commit per il codice.</li>
+<li><strong>Deploy automatici.</strong> In produzione non si tocca il DB a mano: la pipeline
+esegue <code>prisma migrate deploy</code>, che applica le migrazioni mancanti senza
+crearne di nuove. (In sviluppo usi <code>migrate dev</code>, che invece le crea.)</li>
+</ol>
+<p><strong>Lo scenario &#8220;senza migrazioni&#8221; (da evitare):</strong> apri il database e aggiungi una
+colonna a mano. Funziona… solo sul tuo PC. Il collega che clona il progetto non
+ha quella colonna, in produzione manca, e il codice va in errore. Le migrazioni
+eliminano proprio questo caos.</p>
+<p><strong>Due regole d&#8217;oro:</strong></p>
+<ul>
+<li>❌ <strong>Non modificare mai il database a mano.</strong> Cambia <code>schema.prisma</code> e crea una
+migrazione. (Vale anche per chi usa una GUI come Prisma Studio: lì modifichi i
+<em>dati</em>, non la <em>struttura</em>.)</li>
+<li>❌ <strong>Non modificare una migrazione già applicata&#47;condivisa.</strong> È storia ormai
+scritta: se serve un cambiamento, crea una <strong>nuova</strong> migrazione. Modificarne una
+vecchia manda fuori sincrono i database di chi l&#8217;ha già applicata.</li>
+</ul>
+<blockquote>
+<p>💡 <code>migrate dev</code> vs <code>migrate deploy</code>: <strong>dev</strong> (sviluppo) crea la migrazione dalle
+modifiche allo schema e la applica; <strong>deploy</strong> (produzione) si limita ad
+applicare le migrazioni già esistenti. Stesso storico, due momenti diversi.</p>
+</blockquote>
+<p>Ora vediamo le 3 mosse in pratica, con tre esempi reali.</p>
+<h3 id="esempio-a-aggiungere-un-campo-a-un-modello-esistente">Esempio A — Aggiungere un campo a un modello esistente</h3>
+<p>Diciamo che vogliamo aggiungere il <strong>peso</strong> agli animali.</p>
+<p><strong>1.</strong> Apri <code>prisma&#47;schema.prisma</code> e aggiungi una riga al model <code>Animal</code>:</p>
+<pre><code class="language-prisma">model Animal {
+  id          Int      @id @default(autoincrement())
+  name        String
+  species     String
+  age         Int
+  weightKg    Float?   &#47;&#47; 👈 NUOVO campo (opzionale: il "?" evita problemi sui dati esistenti)
+  &#47;&#47; ...resto invariato...
+}
+</code></pre>
+<blockquote>
+<p>💡 Se aggiungi un campo <strong>obbligatorio</strong> (senza <code>?</code>) a una tabella che ha già
+dei dati, Prisma ti chiederà un valore di default, altrimenti le righe vecchie
+resterebbero &#8220;incomplete&#8221;. Per questo nei primi esperimenti conviene il <code>?</code>.</p>
+</blockquote>
+<p><strong>2.</strong> Crea la migrazione:</p>
+<pre><code class="language-bash">npx prisma migrate dev --name aggiunto-peso-animale
+</code></pre>
+<p>Prisma genera l&#8217;SQL (<code>ALTER TABLE ...</code>), lo applica al DB e <strong>rigenera il Client</strong>
+da solo. Ora <code>weightKg</code> esiste davvero.</p>
+<p><strong>3.</strong> Ora il campo esiste nel database, ma il <strong>codice</strong> non lo conosce ancora:
+dobbiamo insegnarglielo, livello per livello. Seguiamo il percorso di un dato
+(model → repository → service). Fai le modifiche <strong>una alla volta</strong> e salva.</p>
+<p><strong>3a) Il model — fai &#8220;entrare&#8221; il peso nell&#8217;oggetto Animal.</strong>
+In <code>src&#47;models&#47;Animal.js</code>, trova il costruttore:</p>
+<pre><code class="language-js">  constructor({ id = null, name, species, age, enclosureId = null }) {
+    this.id = id;
+    this.name = name;
+    this.species = species;
+    this.age = age;
+    this.enclosureId = enclosureId;
+  }
+</code></pre>
+<p>e <strong>sostituiscilo</strong> con (aggiungiamo <code>weightKg</code>):</p>
+<pre><code class="language-js">  constructor({ id = null, name, species, age, weightKg = null, enclosureId = null }) {
+    this.id = id;
+    this.name = name;
+    this.species = species;
+    this.age = age;
+    this.weightKg = weightKg; &#47;&#47; 👈 nuovo
+    this.enclosureId = enclosureId;
+  }
+</code></pre>
+<p><strong>3b) Il model — valida il peso (solo se presente).</strong>
+Sempre in <code>Animal.js</code>, dentro <code>validate()</code>, trova questa riga:</p>
+<pre><code class="language-js">if (!Number.isInteger(this.age) || this.age &#60; 0) {
+  errors.push("Il campo &#39;age&#39; deve essere un intero &#62;= 0.");
+}
+</code></pre>
+<p>e <strong>subito sotto</strong> aggiungi:</p>
+<pre><code class="language-js">&#47;&#47; weightKg è opzionale: lo controlliamo solo se è stato fornito.
+if (
+  this.weightKg != null &#38;&#38;
+  (typeof this.weightKg !== "number" || this.weightKg &#60;= 0)
+) {
+  errors.push("Il campo &#39;weightKg&#39;, se presente, deve essere un numero &#62; 0.");
+}
+</code></pre>
+<p><strong>3c) Il model — mostra il peso nelle risposte.</strong>
+Sempre in <code>Animal.js</code>, in <code>toJSON()</code>, trova:</p>
+<pre><code class="language-js">      age: this.age,
+      enclosureId: this.enclosureId,
+</code></pre>
+<p>e <strong>sostituisci</strong> con:</p>
+<pre><code class="language-js">      age: this.age,
+      weightKg: this.weightKg, &#47;&#47; 👈 nuovo
+      enclosureId: this.enclosureId,
+</code></pre>
+<p><strong>3d) Il model — leggi il peso dal database.</strong>
+Sempre in <code>Animal.js</code>, nel metodo statico <code>fromPrisma</code>, trova:</p>
+<pre><code class="language-js">      age: record.age,
+      enclosureId: record.enclosureId,
+</code></pre>
+<p>e <strong>sostituisci</strong> con:</p>
+<pre><code class="language-js">      age: record.age,
+      weightKg: record.weightKg, &#47;&#47; 👈 nuovo
+      enclosureId: record.enclosureId,
+</code></pre>
+<blockquote>
+<p>Perché tutti questi 4 punti nel model? Perché il model è il &#8220;passaporto&#8221; del
+dato: il costruttore lo fa entrare, <code>validate()</code> lo controlla, <code>toJSON()</code> lo
+mostra, <code>fromPrisma()</code> lo rilegge dal DB. Se ne salti uno, il peso &#8220;sparisce&#8221;
+in quel punto del percorso.</p>
+</blockquote>
+<p><strong>3e) Il repository — salva il peso nel database (CREATE).</strong>
+In <code>src&#47;repositories&#47;AnimalRepository.js</code>, nel metodo <code>create</code>, trova:</p>
+<pre><code class="language-js">      data: {
+        name: data.name,
+        species: data.species,
+        age: data.age,
+        enclosureId: data.enclosureId ?? null,
+      },
+</code></pre>
+<p>e <strong>sostituisci</strong> con:</p>
+<pre><code class="language-js">      data: {
+        name: data.name,
+        species: data.species,
+        age: data.age,
+        weightKg: data.weightKg ?? null, &#47;&#47; 👈 nuovo
+        enclosureId: data.enclosureId ?? null,
+      },
+</code></pre>
+<p><strong>3f) Il service — fa passare il peso anche negli UPDATE.</strong>
+In <code>src&#47;services&#47;AnimalService.js</code>, nel metodo <code>update</code>, trova:</p>
+<pre><code class="language-js">return this.animalRepository.update(id, {
+  name: merged.name,
+  species: merged.species,
+  age: merged.age,
+  enclosureId: merged.enclosureId,
+});
+</code></pre>
+<p>e <strong>sostituisci</strong> con:</p>
+<pre><code class="language-js">return this.animalRepository.update(id, {
+  name: merged.name,
+  species: merged.species,
+  age: merged.age,
+  weightKg: merged.weightKg, &#47;&#47; 👈 nuovo
+  enclosureId: merged.enclosureId,
+});
+</code></pre>
+<p><strong>3g) Prova che funziona.</strong>
+Salva tutto (il server si riavvia da solo) e nel secondo terminale:</p>
+<pre><code class="language-bash"># Creo un animale CON il peso
+curl -X POST http:&#47;&#47;localhost:3000&#47;api&#47;animals \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"name":"Pesopiuma","species":"Leone","age":4,"weightKg":190.5}&#39;
+</code></pre>
+<p>Nella risposta JSON deve comparire <code>"weightKg":190.5</code>. Prova anche un valore
+sbagliato per vedere la validazione del punto 3b:</p>
+<pre><code class="language-bash">curl -i -X POST http:&#47;&#47;localhost:3000&#47;api&#47;animals \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"name":"X","species":"Leone","age":4,"weightKg":-3}&#39;
+</code></pre>
+<p>Deve rispondere <strong>400</strong> con il messaggio che <code>weightKg</code> deve essere un numero &#62; 0.</p>
+<blockquote>
+<p>🔁 <strong>Hai ripercorso tutto il flusso:</strong> schema → migrazione → model → repository →
+service. È esattamente lo stesso giro che farai per qualunque campo nuovo.</p>
+</blockquote>
+<h3 id="esempio-b-aggiungere-un-modello-nuovo-es.-keeper-il-guardiano">Esempio B — Aggiungere un modello nuovo (es. <code>Keeper</code>, il guardiano)</h3>
+<p><strong>1.</strong> In <code>prisma&#47;schema.prisma</code> aggiungi un nuovo blocco <code>model</code>:</p>
+<pre><code class="language-prisma">model Keeper {
+  id        Int      @id @default(autoincrement())
+  name      String
+  shift     String   &#47;&#47; es. "mattina", "notte"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+</code></pre>
+<p><strong>2.</strong> Migrazione:</p>
+<pre><code class="language-bash">npx prisma migrate dev --name aggiunto-keeper
+</code></pre>
+<p><strong>3.</strong> Crea i file che seguono lo stesso schema degli altri (copiando come modello
+quelli di <code>Animal</code>): <code>models&#47;Keeper.js</code>, <code>repositories&#47;KeeperRepository.js</code>,
+<code>services&#47;KeeperService.js</code>, <code>controllers&#47;KeeperController.js</code>,
+<code>routes&#47;keeperRoutes.js</code>, e infine <strong>collega la rotta</strong> in <code>src&#47;app.js</code>:</p>
+<pre><code class="language-js">import createKeeperRouter from ".&#47;routes&#47;keeperRoutes.js";
+&#47;&#47; ...dentro createApp()...
+const keeperRepository = new KeeperRepository();
+const keeperService = new KeeperService(keeperRepository);
+const keeperController = new KeeperController(keeperService);
+app.use("&#47;api&#47;keepers", createKeeperRouter(keeperController));
+</code></pre>
+<h3 id="esempio-c-aggiungere-una-relazione-un-guardiano-cura-molti-animali">Esempio C — Aggiungere una RELAZIONE (un guardiano cura molti animali)</h3>
+<p><strong>1.</strong> In <code>schema.prisma</code> collega i due modelli (relazione 1-N):</p>
+<pre><code class="language-prisma">model Keeper {
+  id      Int      @id @default(autoincrement())
+  name    String
+  animals Animal[]            &#47;&#47; 👈 un guardiano cura molti animali
+}
+
+model Animal {
+  &#47;&#47; ...campi esistenti...
+  keeperId Int?               &#47;&#47; 👈 foreign key (opzionale)
+  keeper   Keeper? @relation(fields: [keeperId], references: [id], onDelete: SetNull)
+}
+</code></pre>
+<p><strong>2.</strong> Migrazione:</p>
+<pre><code class="language-bash">npx prisma migrate dev --name relazione-keeper-animali
+</code></pre>
+<p><strong>3.</strong> Nel repository puoi ora fare <code>include: { keeper: true }</code> per portarti dietro
+il guardiano insieme all&#8217;animale.</p>
+<hr/>
+<h2 id="parte-5-comandi-prisma-di-riferimento-cosa-serve-quando">Parte 5 — Comandi Prisma di riferimento (cosa serve, quando)</h2>
+<table>
+<thead>
+<tr>
+<th>Comando</th>
+<th>Quando usarlo</th>
+<th>Cosa fa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>npx prisma migrate dev --name X</code></td>
+<td><strong>Ogni volta che cambi <code>schema.prisma</code></strong></td>
+<td>Crea+applica la migrazione e rigenera il Client. È il comando che userai di più.</td>
+</tr>
+<tr>
+<td><code>npx prisma generate</code></td>
+<td>Dopo aver clonato il progetto, o se il Client sembra &#8220;vecchio&#8221;</td>
+<td>Rigenera SOLO il Prisma Client, senza toccare il DB.</td>
+</tr>
+<tr>
+<td><code>npx prisma migrate reset</code></td>
+<td>Quando vuoi ripartire da zero (DB sporco&#47;confuso)</td>
+<td><strong>Cancella</strong> il DB e riapplica TUTTE le migrazioni. ⚠️ perdi i dati. Poi rilancia <code>npm run seed</code> per ripopolare.</td>
+</tr>
+<tr>
+<td><code>npx prisma studio</code></td>
+<td>Per ispezionare&#47;modificare i dati a mano</td>
+<td>Apre la GUI nel browser.</td>
+</tr>
+<tr>
+<td><code>npx prisma migrate status</code></td>
+<td>Per controllare se il DB è allineato alle migrazioni</td>
+<td>Mostra quali migrazioni mancano.</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Regola pratica:</strong> se dopo una modifica il codice dà errore tipo &#8220;Unknown field&#8221;
+o &#8220;Property does not exist&#8221;, quasi sempre hai dimenticato il passo 2 (la
+migrazione) o un <code>npx prisma generate</code>.</p>
+</blockquote>
+<hr/>
+<h2 id="parte-6-risoluzione-problemi-comuni">Parte 6 — Risoluzione problemi comuni</h2>
+<p><strong>&#8220;Cannot find module &#8216;@prisma&#47;client&#8217;&#8221; o &#8220;did you mean to run prisma generate?&#8221;</strong>
+→ Esegui <code>npm install</code> e poi <code>npx prisma generate</code>.</p>
+<p><strong>&#8220;Environment variable not found: DATABASE_URL&#8221;</strong>
+→ Manca il file <code>.env</code>. Esegui <code>cp .env.example .env</code>.</p>
+<p><strong>La porta 3000 è occupata (&#8220;EADDRINUSE&#8221;)</strong>
+→ Cambia <code>PORT</code> nel file <code>.env</code> (es. <code>PORT=3001</code>) e riavvia.</p>
+<p><strong>Ho fatto pasticci col database e voglio ripartire pulito</strong>
+→ <code>npm run reset</code> (cancella tutto e riapplica le migrazioni), poi <code>npm run seed</code>
+per ricaricare i dati di esempio.</p>
+<p><strong>Le modifiche allo schema non si vedono nel codice</strong>
+→ Hai saltato la migrazione: <code>npx prisma migrate dev --name &#60;descrizione&#62;</code>.</p>
+<hr/>
+<h2 id="parte-7-come-organizzato-il-codice-ripasso">Parte 7 — Come è organizzato il codice (ripasso)</h2>
+<p>Una richiesta attraversa questi livelli (ognuno è una classe):</p>
+<pre><code>HTTP → Routes → Controller → Service → Repository → Database (SQLite via Prisma)
+                  (HTTP)      (regole)   (query)
+</code></pre>
+<ul>
+<li><code>src&#47;models&#47;</code> → classi di dominio: <strong>dati + comportamenti</strong> (<code>validate()</code>, <code>isAdult()</code>&#8230;).</li>
+<li><code>src&#47;repositories&#47;</code> → unico punto che parla con Prisma&#47;DB.</li>
+<li><code>src&#47;services&#47;</code> → regole di business e validazioni.</li>
+<li><code>src&#47;controllers&#47;</code> → leggono la richiesta e rispondono in JSON.</li>
+<li><code>src&#47;routes&#47;</code> → collegano gli URL ai controller.</li>
+<li><code>src&#47;app.js</code> → &#8220;composition root&#8221;: monta tutti i pezzi insieme.</li>
+<li><code>src&#47;server.js</code> → avvia il server sulla porta scelta.</li>
+</ul>
+<p>Ogni file è commentato: apritelo e leggi i commenti, sono parte della lezione.</p>
+<hr/>
+<h2 id="riassunto-i-comandi-minimi-per-partire">Riassunto: i comandi minimi per partire</h2>
+<pre><code class="language-bash">cp .env.example .env                       # 1. config
+npm install                                # 2. dipendenze
+npx prisma migrate dev --name init         # 3. crea DB + tabelle (DB vuoto)
+npm run seed                               # 4. dati di esempio
+npm run dev                                # 5. avvia il server
+</code></pre>
+<p>Ogni comando fa <strong>una cosa sola</strong>: prima capisci bene i singoli passaggi, poi
+vedrai come automatizzarli (esercizio qui sotto).</p>
+<hr/>
+<h2 id="esercizio-avanzato-automatic-seeding-di-prisma">🎓 Esercizio avanzato — Automatic seeding di Prisma</h2>
+<p>Finora il seed lo lanci sempre a mano (<code>npm run seed</code>). Prisma però può eseguirlo
+<strong>da solo</strong> ogni volta che (ri)crea il database. Proviamo ad attivarlo.</p>
+<p><strong>Obiettivo:</strong> far sì che <code>npx prisma migrate dev</code> e <code>npm run reset</code> popolino il
+database automaticamente, senza dover lanciare <code>npm run seed</code> come passo separato.</p>
+<p><strong>Cosa fare:</strong></p>
+<ol>
+<li><p>Apri <code>package.json</code> e aggiungi questo blocco al primo livello (es. subito
+prima di <code>"dependencies"</code>):</p>
+<pre><code class="language-json">"prisma": {
+ "seed": "node prisma&#47;seed.js"
+},
+</code></pre></li>
+<li><p>Riparti da zero per vedere l&#8217;effetto:</p>
+<pre><code class="language-bash">npm run reset
+</code></pre>
+<p>Questa volta, dopo aver riapplicato le migrazioni, vedrai comparire
+<code>Running seed command...</code> e i dati verranno inseriti <strong>automaticamente</strong>.</p></li>
+</ol>
+<p><strong>Domande per ragionarci su:</strong></p>
+<ul>
+<li><code>migrate dev</code> lancia il seed a <em>ogni</em> esecuzione o solo in certi casi?
+(Suggerimento: prova a rilanciare <code>migrate dev</code> senza cambiare nulla.)</li>
+<li>In quali momenti ha senso ripopolare il DB in automatico? E quando invece
+potrebbe darti fastidio (es. cancellandoti dati su cui stavi lavorando)?</li>
+</ul>
+<p><strong>La risposta:</strong> Prisma esegue il seed automatico <strong>solo quando il database viene
+creato o azzerato</strong> — cioè alla prima migrazione e dopo <code>migrate reset</code> — non a
+ogni <code>migrate dev</code>. È comodo per ripartire sempre da uno stato pulito e popolato,
+ma proprio per questo va usato con consapevolezza: dopo un <code>reset</code> i tuoi dati di
+prova spariscono e vengono sostituiti da quelli del seed.</p>
+<blockquote>
+<p>Per tornare al comportamento manuale, basta rimuovere di nuovo il blocco
+<code>"prisma": { "seed": ... }</code> dal <code>package.json</code>.</p>
+</blockquote>
+<p>Buon lavoro! 🦁</p>

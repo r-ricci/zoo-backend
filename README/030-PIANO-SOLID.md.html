@@ -1,0 +1,839 @@
+<h1 id="piano-didattico-passo-passo-classi-solid-nello-zoo">🎓 Piano didattico passo-passo — Classi &#38; SOLID nello Zoo</h1>
+<blockquote>
+<p>📍 <strong>Sei qui: passo 3 di 4</strong> (quello su cui lavorerai di più). Prerequisiti: aver
+avviato il progetto con <code>010-GUIDA.md</code> (passo 1) e aver capito l&#8217;architettura con
+<code>020-ARCHITETTURA.md</code> (passo 2). Dopo questo → <code>040-MIGRAZIONE-TYPESCRIPT.md</code> (passo 4).
+Panoramica: <code>..&#47;00-INIZIA-DA-QUI.md</code>.</p>
+</blockquote>
+<p>In questo percorso fai crescere lo zoo <strong>un pezzo alla volta</strong>. A ogni step ti
+dico <strong>esattamente cosa fare, in quale file e perché</strong>. Copi il codice, lo provi,
+vedi il risultato e capisci a cosa serve quel principio. Niente teoria a vuoto.</p>
+<hr/>
+<h2 id="prima-di-iniziare-leggi-questo">⚙️ Prima di iniziare — leggi questo</h2>
+<ol>
+<li><strong>Tieni il server acceso</strong> in un terminale con <code>npm run dev</code>. Grazie a
+<code>--watch</code>, ogni volta che salvi un file il server <strong>si riavvia da solo</strong>.</li>
+<li><strong>Usa un secondo terminale</strong> per i comandi <code>curl</code> (quello del server resta
+occupato a mostrare i log).</li>
+<li><strong>Il &#8220;log&#8221; è la console del server:</strong> quando un esercizio dice &#8220;guarda il log&#8221;,
+intende il terminale dove gira <code>npm run dev</code>.</li>
+<li>Se hai cambiato la porta nel <code>.env</code> (es. <code>PORT=3002</code>), usa <strong>quella</strong> negli
+esempi <code>curl</code> al posto di <code>3000</code>.</li>
+<li>Lavora <strong>uno step alla volta, in ordine.</strong> Gli step 1 e 5 modificano lo stesso
+file, quindi il 5 si appoggia al lavoro fatto nell&#8217;1.</li>
+</ol>
+<p>I 5 principi SOLID, come mappa del viaggio:</p>
+<table>
+<thead>
+<tr>
+<th>Lettera</th>
+<th>Principio</th>
+<th>In parole povere</th>
+<th>Step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>S</strong></td>
+<td>Single Responsibility</td>
+<td>Una classe = un solo compito</td>
+<td>1</td>
+</tr>
+<tr>
+<td><strong>O</strong></td>
+<td>Open&#47;Closed</td>
+<td>Aggiungi senza modificare ciò che già funziona</td>
+<td>2</td>
+</tr>
+<tr>
+<td><strong>L</strong></td>
+<td>Liskov Substitution</td>
+<td>Un sottotipo sostituisce il padre senza sorprese</td>
+<td>3</td>
+</tr>
+<tr>
+<td><strong>I</strong></td>
+<td>Interface Segregation</td>
+<td>Tante capacità piccole, non una classe-monstre</td>
+<td>4</td>
+</tr>
+<tr>
+<td><strong>D</strong></td>
+<td>Dependency Inversion</td>
+<td>Dipendi da un&#8217;astrazione, non dal dettaglio</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>Nota: JavaScript non ha le <em>interface</em> di Java&#47;C#. Useremo <strong>classi base</strong>,
+<strong>mixin</strong> e <strong>iniezione di dipendenze</strong> per lo stesso scopo. Te lo segnalo volta
+per volta.</p>
+</blockquote>
+<hr/>
+<h1 id="step-1-s-single-responsibility">Step 1 — S (Single Responsibility)</h1>
+<h2 id="funzionalit-un-registro-log-di-chi-entra-nello-zoo">🦓 Funzionalità: un registro (log) di chi entra nello zoo</h2>
+<p><strong>Obiettivo:</strong> ogni volta che crei un animale, l&#8217;evento finisce in un registro.
+Lo facciamo con una classe che si occupa <strong>solo</strong> di questo.</p>
+<h3 id="1.1-crea-un-nuovo-file">1.1 — Crea un nuovo file</h3>
+<p>Crea il file <strong><code>src&#47;services&#47;AuditLogger.js</code></strong> e incolla:</p>
+<pre><code class="language-js">&#47;&#47; src&#47;services&#47;AuditLogger.js
+&#47;&#47; Questa classe ha UN SOLO compito: scrivere voci di registro (log).
+&#47;&#47; Non sa nulla di animali o database: sa solo "loggare".
+export default class AuditLogger {
+  log(azione, dettagli) {
+    const voce = { quando: new Date().toISOString(), azione, ...dettagli };
+    console.log("[AUDIT]", JSON.stringify(voce));
+  }
+}
+</code></pre>
+<h3 id="1.2-modifica-srcservicesanimalservice.js">1.2 — Modifica <code>src&#47;services&#47;AnimalService.js</code></h3>
+<p><strong>(a)</strong> Trova il costruttore (righe ~19-22) e aggiungi il terzo parametro
+<code>auditLogger</code>:</p>
+<pre><code class="language-js">  constructor(animalRepository, enclosureRepository, auditLogger) {
+    this.animalRepository = animalRepository;
+    this.enclosureRepository = enclosureRepository;
+    this.auditLogger = auditLogger; &#47;&#47; 👈 nuova riga
+  }
+</code></pre>
+<p><strong>(b)</strong> Trova nel metodo <code>create(...)</code> la riga:</p>
+<pre><code class="language-js">&#47;&#47; 3) Salviamo tramite il repository.
+return this.animalRepository.create(animal);
+</code></pre>
+<p>e <strong>sostituiscila</strong> con:</p>
+<pre><code class="language-js">&#47;&#47; 3) Salviamo tramite il repository.
+const creato = await this.animalRepository.create(animal);
+&#47;&#47; 4) Registriamo l&#39;evento. Il service NON sa COME si logga: chiede e basta.
+this.auditLogger.log("ANIMALE_CREATO", { id: creato.id, nome: creato.name });
+return creato;
+</code></pre>
+<h3 id="1.3-modifica-srcapp.js-qui-si-collega-tutto">1.3 — Modifica <code>src&#47;app.js</code> (qui si collega tutto)</h3>
+<p><strong>(a)</strong> In cima, insieme agli altri import dei service, aggiungi:</p>
+<pre><code class="language-js">import AuditLogger from ".&#47;services&#47;AuditLogger.js";
+</code></pre>
+<p><strong>(b)</strong> Trova la riga che costruisce il service degli animali:</p>
+<pre><code class="language-js">const animalService = new AnimalService(animalRepository, enclosureRepository);
+</code></pre>
+<p>e <strong>sostituiscila</strong> con queste due:</p>
+<pre><code class="language-js">const auditLogger = new AuditLogger();
+const animalService = new AnimalService(
+  animalRepository,
+  enclosureRepository,
+  auditLogger,
+);
+</code></pre>
+<h3 id="1.4-prova-che-funziona">1.4 — Prova che funziona</h3>
+<p>Salva. Il server si riavvia da solo. Nel <strong>secondo terminale</strong>:</p>
+<pre><code class="language-bash">curl -X POST http:&#47;&#47;localhost:3000&#47;api&#47;animals \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"name":"Test","species":"Leone","age":3}&#39;
+</code></pre>
+<p>Ora guarda il <strong>terminale del server</strong>: deve comparire una riga tipo:</p>
+<pre><code>[AUDIT] {"quando":"2026-...","azione":"ANIMALE_CREATO","id":7,"nome":"Test"}
+</code></pre>
+<h3 id="1.5-perch-labbiamo-fatto-cos-il-principio">1.5 — Perché l&#8217;abbiamo fatto così (il principio)</h3>
+<p>La <strong>S</strong> di SOLID dice: <em>una classe dovrebbe avere un solo motivo per cambiare.</em>
+Tradotto: una classe deve occuparsi di <strong>una cosa sola</strong>. Capiamo perché conta,
+con un esempio concreto.</p>
+<p><strong>La via &#8220;veloce&#8221; (ma sbagliata).</strong> Avremmo potuto scrivere il log direttamente
+dentro il service:</p>
+<pre><code class="language-js">&#47;&#47; dentro AnimalService.create()  ❌
+const creato = await this.animalRepository.create(animal);
+console.log("[AUDIT]", JSON.stringify({ id: creato.id, nome: creato.name }));
+return creato;
+</code></pre>
+<p>Funziona, ma ora il file <code>AnimalService</code> si occupa di <strong>due cose diverse</strong>:</p>
+<ol>
+<li>le <strong>regole sugli animali</strong> (validazione, recinto pieno, 404&#8230;);</li>
+<li><strong>come e dove si scrive il log</strong> (formato, prefisso, destinazione).</li>
+</ol>
+<p><strong>Cosa vuol dire &#8220;due motivi per cambiare&#8221;.</strong> Pensa a due richieste tipiche che
+arrivano in momenti diversi e da persone diverse:</p>
+<ul>
+<li><em>&#8220;Cambiamo la regola: un cucciolo non può stare da solo in un recinto.&#8221;</em> →
+è una modifica alle <strong>regole</strong>.</li>
+<li><em>&#8220;I log non devono più andare in console ma su un file, in formato diverso.&#8221;</em> →
+è una modifica al <strong>logging</strong>.</li>
+</ul>
+<p>Se entrambe le cose vivono nello stesso file, <strong>ogni</strong> richiesta ti fa riaprire
+<code>AnimalService</code>. Più motivi per toccare lo stesso file = più rischio di rompere,
+per sbaglio, qualcosa che non c&#8217;entra (magari tocchi il log e rompi una regola).</p>
+<p><strong>La via giusta.</strong> Mettendo il logging in <code>AuditLogger</code>, ognuno ha il suo compito:</p>
+<ul>
+<li>cambia una <strong>regola</strong> → tocchi solo <code>AnimalService</code>;</li>
+<li>cambia il <strong>logging</strong> → tocchi solo <code>AuditLogger</code>.</li>
+</ul>
+<p>I due cambiamenti non si incrociano mai. In più ottieni due vantaggi concreti:</p>
+<ul>
+<li><strong>Riuso:</strong> lo stesso <code>AuditLogger</code> lo puoi usare anche in <code>EnclosureService</code> o
+altrove, senza copiare codice.</li>
+<li><strong>Testabilità:</strong> puoi testare le regole del service passandogli un logger
+finto, senza sporcare la console.</li>
+</ul>
+<blockquote>
+<p>🔑 <strong>Come riconoscere una violazione della S:</strong> prova a descrivere cosa fa una
+classe in una frase. Se sei costretto a usare la parola <strong>&#8220;e&#8221;</strong> (&#8220;gestisce le
+regole <strong>e</strong> scrive i log&#8221;), probabilmente sta facendo troppe cose.</p>
+</blockquote>
+<h3 id="1.6-esercizio">1.6 — Esercizio</h3>
+<p>Fai sì che il log esca con il prefisso <code>[ZOO]</code> invece di <code>[AUDIT]</code>, <strong>modificando
+solo <code>AuditLogger.js</code></strong>. Verifica che non hai toccato il service: questa è la
+prova che le responsabilità sono separate bene.</p>
+<hr/>
+<h1 id="step-2-o-openclosed">Step 2 — O (Open&#47;Closed)</h1>
+<h2 id="funzionalit-calcolare-la-razione-di-cibo-di-un-animale">🍖 Funzionalità: calcolare la razione di cibo di un animale</h2>
+<p><strong>Obiettivo:</strong> un endpoint <code>GET &#47;api&#47;animals&#47;:id&#47;razione</code> che dice quanto e cosa
+mangia un animale. Ogni specie mangia in modo diverso — e vogliamo poter
+aggiungere specie nuove <strong>senza riscrivere</strong> quello che già funziona.</p>
+<h3 id="2.1-crea-un-nuovo-file">2.1 — Crea un nuovo file</h3>
+<p>Crea <strong><code>src&#47;diets&#47;Diet.js</code></strong> e incolla:</p>
+<pre><code class="language-js">&#47;&#47; src&#47;diets&#47;Diet.js
+&#47;&#47; Una classe base + una sottoclasse per ogni tipo di dieta (POLIMORFISMO).
+
+export class Diet {
+  &#47;&#47; Metodo "contratto": ogni sottoclasse lo riscrive a modo suo.
+  razioneGiornaliera(animal) {
+    throw new Error("Implementami in una sottoclasse");
+  }
+}
+
+export class Carnivoro extends Diet {
+  razioneGiornaliera(animal) {
+    return { tipo: "carne", kg: animal.age * 2 };
+  }
+}
+export class Erbivoro extends Diet {
+  razioneGiornaliera(animal) {
+    return { tipo: "fieno", kg: 5 };
+  }
+}
+export class Onnivoro extends Diet {
+  razioneGiornaliera(animal) {
+    return { tipo: "misto", kg: 3 };
+  }
+}
+
+&#47;&#47; Mappa: a ogni specie la sua dieta. Aggiungere una specie = aggiungere una riga.
+const PER_SPECIE = {
+  Leone: new Carnivoro(),
+  Zebra: new Erbivoro(),
+  Giraffa: new Erbivoro(),
+  Gorilla: new Onnivoro(),
+  Pappagallo: new Onnivoro(),
+  Pinguino: new Carnivoro(),
+};
+
+export function dietaPerSpecie(species) {
+  return PER_SPECIE[species] ?? new Erbivoro(); &#47;&#47; default sensato
+}
+</code></pre>
+<h3 id="2.2-modifica-srcservicesanimalservice.js">2.2 — Modifica <code>src&#47;services&#47;AnimalService.js</code></h3>
+<p><strong>(a)</strong> In cima, sotto gli altri <code>import</code>, aggiungi:</p>
+<pre><code class="language-js">import { dietaPerSpecie } from "..&#47;diets&#47;Diet.js";
+</code></pre>
+<p><strong>(b)</strong> Aggiungi questo metodo dentro la classe (es. subito dopo <code>getById</code>):</p>
+<pre><code class="language-js">  &#47;&#47; Calcola la razione di un animale in base alla sua specie.
+  async getRazione(id) {
+    const animal = await this.getById(id); &#47;&#47; riusa il controllo 404 già scritto
+    const dieta = dietaPerSpecie(animal.species);
+    return {
+      animale: animal.name,
+      specie: animal.species,
+      razione: dieta.razioneGiornaliera(animal),
+    };
+  }
+</code></pre>
+<h3 id="2.3-modifica-srccontrollersanimalcontroller.js">2.3 — Modifica <code>src&#47;controllers&#47;AnimalController.js</code></h3>
+<p>Aggiungi questo metodo dentro la classe (es. dopo <code>getById</code>):</p>
+<pre><code class="language-js">&#47;&#47; GET &#47;api&#47;animals&#47;:id&#47;razione
+getRazione = async (req, res) =&#62; {
+  const id = Number(req.params.id);
+  const razione = await this.animalService.getRazione(id);
+  res.status(200).json(razione);
+};
+</code></pre>
+<h3 id="2.4-modifica-srcroutesanimalroutes.js">2.4 — Modifica <code>src&#47;routes&#47;animalRoutes.js</code></h3>
+<p>Trova la riga <code>router.get(&#39;&#47;:id&#39;, ...)</code> e <strong>subito sotto</strong> aggiungi:</p>
+<pre><code class="language-js">router.get("&#47;:id&#47;razione", asyncHandler(animalController.getRazione));
+</code></pre>
+<h3 id="2.5-prova-che-funziona">2.5 — Prova che funziona</h3>
+<pre><code class="language-bash">curl http:&#47;&#47;localhost:3000&#47;api&#47;animals&#47;1&#47;razione
+</code></pre>
+<p>Atteso (Leo è un Leone di 5 anni → carnivoro, 5×2 kg):</p>
+<pre><code class="language-json">{
+  "animale": "Leo",
+  "specie": "Leone",
+  "razione": { "tipo": "carne", "kg": 10 }
+}
+</code></pre>
+<h3 id="2.6-perch-labbiamo-fatto-cos-il-principio">2.6 — Perché l&#8217;abbiamo fatto così (il principio)</h3>
+<p>La versione &#8220;ingenua&#8221; sarebbe un grande <code>if (specie === &#39;Leone&#39;) ... else if ...</code>.
+Il problema: ogni nuova specie ti costringe a <strong>riaprire e modificare</strong> quella
+funzione, rischiando di rompere i casi esistenti. Con una <strong>classe per dieta</strong> e
+una mappa, aggiungere una specie significa <strong>aggiungere</strong> codice, non modificarlo.
+Il codice è <em>aperto all&#8217;estensione, chiuso alla modifica</em>: è la <strong>O</strong>.</p>
+<h3 id="2.7-esercizio">2.7 — Esercizio</h3>
+<p>Aggiungi una dieta <code>Pescivoro</code> e assegnala al Pinguino, <strong>senza modificare</strong> le
+classi <code>Carnivoro</code>, <code>Erbivoro</code>, <code>Onnivoro</code>.</p>
+<blockquote>
+<p><em>Pescivoro</em> (o piscivoro) = animale che <strong>si nutre di pesce</strong>, come il pinguino.
+È lo stesso schema delle altre diete: carne → Carnivoro, vegetali → Erbivoro,
+tutto → Onnivoro, <strong>pesce → Pescivoro</strong>.</p>
+</blockquote>
+<p>Concretamente: in <code>src&#47;diets&#47;Diet.js</code> crea una nuova classe
+<code>export class Pescivoro extends Diet { razioneGiornaliera(animal) { return { tipo: &#39;pesce&#39;, kg: 4 }; } }</code>
+e nella mappa <code>PER_SPECIE</code> cambia la riga del pinguino in <code>Pinguino: new Pescivoro()</code>.
+Poi riprova la <code>curl</code> su un pinguino (trovane l&#8217;id con <code>GET &#47;api&#47;animals</code>).</p>
+<hr/>
+<h1 id="step-3-l-liskov-substitution">Step 3 — L (Liskov Substitution)</h1>
+<h2 id="laboratorio-i-sottotipi-non-devono-fare-sorprese">🦅 Laboratorio: i sottotipi non devono fare sorprese</h2>
+<p>Questo step è un <strong>laboratorio</strong>: scrivi un piccolo file e lo esegui per vedere il
+principio in azione su un esempio concreto. Non tocca l&#8217;API. Procediamo con calma.</p>
+<h3 id="prima-le-parole-che-useremo-leggi-qui">Prima le parole che useremo (leggi qui)</h3>
+<ul>
+<li><strong>classe</strong> = uno stampo da cui creo oggetti. <code>Animale</code> è uno stampo.</li>
+<li><strong><code>extends</code></strong> = &#8220;è un tipo di&#8221;. <code>Leone extends Animale</code> significa <em>&#8220;un leone è un
+tipo di animale&#8221;</em>: il leone eredita ciò che sa fare l&#8217;animale e può personalizzarlo.</li>
+<li><strong>metodo</strong> = un&#8217;azione che l&#8217;oggetto sa fare. Qui useremo <code>verso()</code>, che
+restituisce il verso dell&#8217;animale.</li>
+<li><strong>&#8220;contratto&#8221;</strong> = la promessa di un metodo. Il contratto di <code>verso()</code> è:
+<em>&#8220;chiamami e ti restituisco il mio verso, come testo&#8221;</em>. Niente di più, niente di
+meno: in particolare, non deve mai bloccare il programma.</li>
+</ul>
+<p><strong>Il principio di Liskov, in una frase quotidiana:</strong> se una ricetta dice &#8220;usa
+<em>latte</em>&#8221;, deve funzionare con latte intero, scremato o di soia — sono tutti &#8220;tipi
+di latte&#8221; e mantengono la promessa di comportarsi da latte. Se gliene dai uno che
+<strong>esplode</strong> appena lo scaldi, quello non era davvero un buon sostituto. Allo stesso
+modo, ovunque il codice usa un <code>Animale</code>, deve poter usare un suo sottotipo (Leone,
+Lupo, Pappagallo&#8230;) <strong>senza brutte sorprese</strong>.</p>
+<blockquote>
+<p><strong>Scenario pratico dell&#8217;esempio:</strong> ogni mattina i guardiani fanno <em>l&#8217;appello</em> e
+ogni animale, chiamato per nome, risponde con il proprio verso. L&#8217;appello scorre
+tutta la lista degli animali: vediamo cosa succede se uno di loro, invece di
+rispondere, manda in crash la procedura.</p>
+</blockquote>
+<h3 id="3.1-crea-il-file-del-laboratorio">3.1 — Crea il file del laboratorio</h3>
+<p>Crea <strong><code>src&#47;lab&#47;liskov.js</code></strong> e incolla questo. <strong>Leggi i commenti</strong>: spiegano riga
+per riga.</p>
+<pre><code class="language-js">&#47;&#47; src&#47;lab&#47;liskov.js — si esegue con:  node src&#47;lab&#47;liskov.js
+
+&#47;&#47; ---------------------------------------------------------------
+&#47;&#47; 1) Lo "stampo" base. Il contratto di verso() è: restituire il verso
+&#47;&#47;    dell&#39;animale come testo (e non deve mai bloccare il programma).
+&#47;&#47; ---------------------------------------------------------------
+class Animale {
+  constructor(nome) {
+    this.nome = nome;
+  }
+  verso() {
+    return "...";
+  }
+}
+
+&#47;&#47; Sottotipi ONESTI: ognuno è "un tipo di Animale" e rispetta il contratto,
+&#47;&#47; restituendo il proprio verso.
+class Leone extends Animale {
+  verso() {
+    return "Ruggito!";
+  }
+}
+class Lupo extends Animale {
+  verso() {
+    return "Ululato!";
+  }
+}
+class Pappagallo extends Animale {
+  verso() {
+    return "Ciao ciao!";
+  }
+}
+
+&#47;&#47; ---------------------------------------------------------------
+&#47;&#47; 2) Il "consumatore": l&#39;appello mattutino. Scorre la lista e chiama ogni
+&#47;&#47;    animale, SENZA sapere di che tipo sia: si fida del contratto verso().
+&#47;&#47; ---------------------------------------------------------------
+function appelloMattutino(animali) {
+  for (const animale of animali) {
+    console.log(`${animale.nome}: ${animale.verso()}`);
+  }
+}
+
+&#47;&#47; 3) Con sottotipi onesti l&#39;appello funziona per tutti. Questa è la
+&#47;&#47;    sostituibilità di Liskov: dove serve un Animale, va bene ogni suo sottotipo.
+console.log("--- Appello (sottotipi corretti) ---");
+appelloMattutino([new Leone("Leo"), new Lupo("Lupin"), new Pappagallo("Rio")]);
+
+&#47;&#47; ---------------------------------------------------------------
+&#47;&#47; 4) Il sottotipo "bugiardo": invece di restituire un verso, ESPLODE.
+&#47;&#47;    Non rispetta il contratto del padre.
+&#47;&#47; ---------------------------------------------------------------
+class PesceMuto extends Animale {
+  verso() {
+    throw new Error("I pesci non emettono versi!");
+  } &#47;&#47; 💥
+}
+
+console.log("--- Appello con un sottotipo che tradisce il contratto ---");
+&#47;&#47; try&#47;catch SOLO per non far terminare bruscamente il programma e mostrare l&#39;errore.
+try {
+  appelloMattutino([
+    new Leone("Leo"),
+    new PesceMuto("Nemo"), &#47;&#47; 💥 qui l&#39;appello si blocca...
+    new Pappagallo("Rio"), &#47;&#47; ...e Rio non verrà mai chiamato!
+  ]);
+} catch (e) {
+  console.log("💥 Appello interrotto:", e.message);
+}
+</code></pre>
+<h3 id="3.2-eseguilo-e-guarda-cosa-succede">3.2 — Eseguilo e guarda cosa succede</h3>
+<p>In un terminale (non serve il server per questo laboratorio):</p>
+<pre><code class="language-bash">node src&#47;lab&#47;liskov.js
+</code></pre>
+<p>Vedrai stampato esattamente questo:</p>
+<pre><code>--- Appello (sottotipi corretti) ---
+Leo: Ruggito!
+Lupin: Ululato!
+Rio: Ciao ciao!
+--- Appello con un sottotipo che tradisce il contratto ---
+Leo: Ruggito!
+💥 Appello interrotto: I pesci non emettono versi!
+</code></pre>
+<p><strong>Cosa è appena successo:</strong> lo stesso <code>appelloMattutino</code> ha funzionato con leone,
+lupo e pappagallo (rispettavano il contratto), ma con <code>PesceMuto</code> si è <strong>bloccato a
+metà</strong>: dopo Leo, nota che Rio <strong>non viene nemmeno chiamato</strong>. Un solo sottotipo
+&#8220;bugiardo&#8221; ha mandato all&#8217;aria l&#8217;intera procedura, che pure non era cambiata.</p>
+<h3 id="3.3-la-morale-il-principio">3.3 — La morale (il principio)</h3>
+<p><code>PesceMuto</code> <strong>non è sostituibile</strong> a un <code>Animale</code>: chi si fida del contratto si fa
+male. Questo viola Liskov. Il segnale d&#8217;allarme nel codice vero: se per usare un
+sottotipo sei costretto a &#8220;proteggerti&#8221; con <code>if (x instanceof ...)</code> o con dei
+try&#47;catch sparsi, probabilmente quel sottotipo sta tradendo le aspettative del
+padre.</p>
+<p><strong>Regola pratica:</strong> usa l&#8217;ereditarietà (<code>extends</code>) solo se il figlio può
+<strong>davvero</strong> mantenere tutte le promesse del padre. Se non può, quella non è la
+gerarchia giusta.</p>
+<h3 id="3.4-esercizio">3.4 — Esercizio</h3>
+<p>Aggiungi una nuova classe <code>Serpente extends Animale</code> il cui <code>verso()</code> restituisce
+<code>&#39;Sssss&#39;</code>, poi inseriscila nella lista del <strong>primo</strong> appello (quello corretto).
+Deve comparire nell&#8217;appello <strong>senza</strong> che tu debba modificare <code>appelloMattutino</code>:
+se ci riesci, hai rispettato Liskov.</p>
+<hr/>
+<h1 id="step-4-i-interface-segregation">Step 4 — I (Interface Segregation)</h1>
+<h2 id="laboratorio-capacit-piccole-non-una-classe-che-fa-tutto">🐧 Laboratorio: capacità piccole, non una classe che fa tutto</h2>
+<p>Anche questo è un <strong>laboratorio</strong>: un piccolo file da eseguire con <code>node</code>, senza
+toccare l&#8217;API. Il concetto è semplice, ma useremo una tecnica (i <em>mixin</em>) che ha
+una sintassi un po&#8217; insolita: la spieghiamo con calma prima di scrivere il codice.</p>
+<h3 id="il-problema-con-un-esempio">Il problema, con un esempio</h3>
+<p>Allo zoo alcuni animali sanno <strong>nuotare</strong>, altri <strong>volare</strong>, alcuni entrambi, molti
+nessuno dei due. Come diamo a ciascuno solo le capacità che gli spettano?</p>
+<p><strong>La strada sbagliata:</strong> mettere <code>nuota()</code> e <code>vola()</code> dentro la classe base
+<code>Animale</code>. Risultato: anche il <strong>leone</strong> si ritrova un metodo <code>vola()</code>, che non ha
+senso e dovrebbe &#8220;non fare niente&#8221; o lanciare un errore. La classe base diventa un
+contenitore gonfio di cose che non valgono per tutti.</p>
+<p><strong>L&#8217;ostacolo tecnico:</strong> in JavaScript una classe può ereditare da <strong>un solo</strong>
+genitore. Quindi non posso scrivere <code>class Anatra extends Animale, Nuotatore,
+Volatore</code>. Mi serve un altro modo per &#8220;sommare&#8221; più capacità.</p>
+<h3 id="cos-un-mixin-la-sintassi-strana-spiegata">Cos&#8217;è un mixin (la sintassi strana spiegata)</h3>
+<p>Un <strong>mixin</strong> è una <strong>funzione che prende una classe e ne restituisce una nuova,
+uguale ma con una capacità in più</strong>. Leggiamo questa riga pezzo per pezzo:</p>
+<pre><code class="language-js">const Nuotatore = (Base) =&#62;
+  class extends Base {
+    nuota() {
+      return `${this.nome} nuota`;
+    }
+  };
+</code></pre>
+<ul>
+<li><code>(Base) =&#62; ...</code> è una funzione: riceve una classe e la chiamo <code>Base</code>.</li>
+<li><code>class extends Base { ... }</code> è una <strong>nuova classe</strong> che parte da <code>Base</code> e le
+aggiunge il metodo <code>nuota()</code>.</li>
+<li>Quindi <code>Nuotatore(Animale)</code> significa: <em>&#8220;prendi <code>Animale</code> e restituiscimi una
+versione che sa anche nuotare&#8221;</em>.</li>
+</ul>
+<p>Il bello è che si possono <strong>impilare</strong>: <code>Volatore(Nuotatore(Animale))</code> legge
+dall&#8217;interno verso l&#8217;esterno = &#8220;Animale → che sa nuotare → e anche volare&#8221;. Così
+sommo le capacità che voglio, una sopra l&#8217;altra.</p>
+<h3 id="4.1-crea-il-file">4.1 — Crea il file</h3>
+<p>Crea <strong><code>src&#47;lab&#47;capacita.js</code></strong> e incolla (i commenti spiegano riga per riga):</p>
+<pre><code class="language-js">&#47;&#47; src&#47;lab&#47;capacita.js — si esegue con:  node src&#47;lab&#47;capacita.js
+
+&#47;&#47; Lo "stampo" base: un animale ha solo un nome, nessuna abilità speciale.
+class Animale {
+  constructor(nome) {
+    this.nome = nome;
+  }
+}
+
+&#47;&#47; Due CAPACITÀ separate (mixin). Ognuna aggiunge UN metodo a una classe data.
+&#47;&#47; Le daremo solo agli animali che le possiedono davvero.
+const Nuotatore = (Base) =&#62;
+  class extends Base {
+    nuota() {
+      return `${this.nome} nuota`;
+    }
+  };
+const Volatore = (Base) =&#62;
+  class extends Base {
+    vola() {
+      return `${this.nome} vola`;
+    }
+  };
+
+&#47;&#47; Ora "componiamo" ogni animale con le capacità giuste:
+class Pinguino extends Nuotatore(Animale) {} &#47;&#47; solo nuotare
+class Pappagallo extends Volatore(Animale) {} &#47;&#47; solo volare
+class Anatra extends Volatore(Nuotatore(Animale)) {} &#47;&#47; nuotare E volare
+class Leone extends Animale {} &#47;&#47; nessuna delle due
+
+&#47;&#47; Proviamo: ognuno sa fare solo ciò che gli abbiamo dato.
+console.log(new Pinguino("Pingu").nuota()); &#47;&#47; Pingu nuota
+console.log(new Pappagallo("Rio").vola()); &#47;&#47; Rio vola
+const anatra = new Anatra("Duck");
+console.log(anatra.nuota(), "+", anatra.vola()); &#47;&#47; Duck nuota + Duck vola
+
+&#47;&#47; Il leone NON ha il metodo vola(): chiederne il "tipo" dà &#39;undefined&#39;,
+&#47;&#47; cioè "questo metodo qui non esiste". Ed è giusto così.
+console.log("Il leone ha vola()?", typeof new Leone("Leo").vola);
+</code></pre>
+<h3 id="4.2-eseguilo-e-guarda-cosa-succede">4.2 — Eseguilo e guarda cosa succede</h3>
+<pre><code class="language-bash">node src&#47;lab&#47;capacita.js
+</code></pre>
+<p>Vedrai stampato esattamente questo:</p>
+<pre><code>Pingu nuota
+Rio vola
+Duck nuota + Duck vola
+Il leone ha vola()? undefined
+</code></pre>
+<p><strong>Cosa notiamo qui:</strong> ogni animale espone <strong>solo</strong> i metodi che gli servono.
+L&#8217;anatra ne ha due, il leone nessuno dei due. Non esistono metodi &#8220;finti&#8221; che
+lanciano errori o non fanno nulla.</p>
+<h3 id="4.3-la-morale-il-principio">4.3 — La morale (il principio)</h3>
+<p>La <strong>I</strong> (Interface Segregation) dice: <em>non costringere una classe a portarsi
+dietro metodi che non usa.</em> Meglio <strong>tante capacità piccole e mirate</strong>
+(<code>Nuotatore</code>, <code>Volatore</code>) date a chi le possiede, che un&#8217;unica classe-monstre
+<code>Animale</code> piena di metodi validi solo per alcuni.</p>
+<p>In linguaggi come Java o C# queste capacità sarebbero delle <em>interfacce</em> (tipo
+<code>ISwimmer</code>, <code>IFlyer</code>); in JavaScript, che non le ha, otteniamo lo stesso risultato
+con i mixin.</p>
+<h3 id="4.4-esercizio">4.4 — Esercizio</h3>
+<p>Aggiungi una terza capacità <code>Scalatore</code> con il metodo <code>arrampica()</code> (sul modello di
+<code>Nuotatore</code> e <code>Volatore</code>) e crea una classe <code>Gorilla</code> che la usa. Poi verifica con
+un <code>console.log</code> che il <code>Leone</code> continui a <strong>non</strong> avere nessuna di queste tre
+capacità (<code>typeof ... === &#39;undefined&#39;</code>).</p>
+<hr/>
+<h1 id="step-5-d-dependency-inversion">Step 5 — D (Dependency Inversion)</h1>
+<h2 id="funzionalit-avvisa-quando-un-recinto-si-riempie">📨 Funzionalità: avvisa quando un recinto si riempie</h2>
+<p><strong>Obiettivo:</strong> quando, aggiungendo un animale, il suo recinto diventa pieno,
+vogliamo mandare una <strong>notifica</strong>. Oggi sulla console, domani magari via email —
+e il service non deve cambiare per questo.</p>
+<h3 id="5.1-crea-un-nuovo-file">5.1 — Crea un nuovo file</h3>
+<h4 id="le-parole-che-useremo">Le parole che useremo</h4>
+<ul>
+<li><strong>astrazione (o &#8220;contratto&#8221;)</strong> = una classe che dice <em>cosa</em> si può fare, ma non
+<em>come</em>. Qui dice solo: &#8220;un notificatore ha un metodo <code>invia(messaggio)</code>&#8221;.</li>
+<li><strong>implementazione concreta</strong> = una classe che eredita dall&#8217;astrazione e dice
+<em>come</em> si fa davvero (stampa in console, manda una email, ecc.).</li>
+<li>L&#8217;idea: il service parlerà con il <strong>contratto</strong>, non con una classe specifica.
+Così potremo scambiare l&#8217;implementazione senza toccare il service.</li>
+</ul>
+<h4 id="cosa-scrivere">Cosa scrivere</h4>
+<p>Crea il file <strong><code>src&#47;notifiers&#47;Notifier.js</code></strong> e incolla (i commenti spiegano riga
+per riga):</p>
+<pre><code class="language-js">&#47;&#47; src&#47;notifiers&#47;Notifier.js
+
+&#47;&#47; 1) L&#39;ASTRAZIONE (il "contratto").
+&#47;&#47;    È una classe base che NON fa il lavoro vero: serve solo a fissare la regola
+&#47;&#47;    "chi notifica deve avere un metodo invia(messaggio)".
+&#47;&#47;    Se qualcuno crea un notificatore e si dimentica di scrivere invia(),
+&#47;&#47;    erediterà questo metodo che lancia un errore: un promemoria che dice
+&#47;&#47;    "devi implementarmi". (In Java&#47;C# questa sarebbe una interface.)
+export class Notifier {
+  invia(messaggio) {
+    throw new Error("Metodo invia() non implementato in questa sottoclasse");
+  }
+}
+
+&#47;&#47; 2) UN&#39;IMPLEMENTAZIONE CONCRETA.
+&#47;&#47;    "extends Notifier" = "è un tipo di Notifier", quindi rispetta il contratto.
+&#47;&#47;    Qui il "come" è semplice: scrive il messaggio nella console del server.
+export class ConsoleNotifier extends Notifier {
+  invia(messaggio) {
+    console.log("[NOTIFICA]", messaggio);
+  }
+}
+</code></pre>
+<h4 id="perch-un-file-cos-vuoto-utile">Perché un file così &#8220;vuoto&#8221; è utile</h4>
+<p><code>Notifier</code> non fa nulla di concreto, eppure è il pezzo più importante: è la
+<strong>presa elettrica standard</strong>. Finché ogni notificatore ha lo stesso <code>invia(...)</code>,
+posso cambiare l&#8217;apparecchio collegato (console, email, Slack&#8230;) senza rifare
+l&#8217;impianto. Domani, per mandare davvero le email, basterà aggiungere in questo
+stesso file una nuova classe con lo stesso metodo, <strong>senza toccare nient&#8217;altro</strong>:</p>
+<pre><code class="language-js">&#47;&#47; ESEMPIO (non serve scriverlo ora): un&#39;altra implementazione dello stesso contratto.
+export class EmailNotifier extends Notifier {
+  invia(messaggio) {
+    &#47;&#47; qui andrebbe il codice vero per spedire un&#39;email...
+    console.log("📧 email inviata con il testo:", messaggio);
+  }
+}
+</code></pre>
+<p>Al punto 5.3 sceglieremo, in <code>app.js</code>, quale di queste collegare. Questo è il
+cuore della <strong>D</strong>: il service dipende dal contratto <code>Notifier</code>, non da una classe
+specifica.</p>
+<h3 id="5.2-modifica-srcservicesanimalservice.js">5.2 — Modifica <code>src&#47;services&#47;AnimalService.js</code></h3>
+<p><strong>(a)</strong> Aggiungi il quarto parametro al costruttore (che dopo lo Step 1 ha già
+<code>auditLogger</code>):</p>
+<pre><code class="language-js">  constructor(animalRepository, enclosureRepository, auditLogger, notifier) {
+    this.animalRepository = animalRepository;
+    this.enclosureRepository = enclosureRepository;
+    this.auditLogger = auditLogger;
+    this.notifier = notifier; &#47;&#47; 👈 nuova riga
+  }
+</code></pre>
+<p><strong>(b)</strong> Nel metodo <code>create(...)</code>, dopo la riga del log che hai aggiunto nello
+Step 1, e <strong>prima</strong> di <code>return creato;</code>, inserisci:</p>
+<pre><code class="language-js">&#47;&#47; Se l&#39;animale è in un recinto, controlliamo se ora è pieno e avvisiamo.
+if (creato.enclosureId != null) {
+  const recinto = await this.enclosureRepository.findById(creato.enclosureId);
+  if (recinto &#38;&#38; recinto.isFull()) {
+    this.notifier.invia(`Il recinto "${recinto.name}" è ora pieno!`);
+  }
+}
+</code></pre>
+<h3 id="5.3-modifica-srcapp.js">5.3 — Modifica <code>src&#47;app.js</code></h3>
+<p><strong>(a)</strong> Aggiungi l&#8217;import:</p>
+<pre><code class="language-js">import { ConsoleNotifier } from ".&#47;notifiers&#47;Notifier.js";
+</code></pre>
+<p><strong>(b)</strong> Trova la riga (modificata nello Step 1):</p>
+<pre><code class="language-js">const animalService = new AnimalService(
+  animalRepository,
+  enclosureRepository,
+  auditLogger,
+);
+</code></pre>
+<p>e <strong>sostituiscila</strong> con:</p>
+<pre><code class="language-js">const notifier = new ConsoleNotifier();
+const animalService = new AnimalService(
+  animalRepository,
+  enclosureRepository,
+  auditLogger,
+  notifier,
+);
+</code></pre>
+<h3 id="5.4-prova-che-funziona">5.4 — Prova che funziona</h3>
+<p>Creiamo un recinto piccolissimo (capienza 1) e poi mettiamoci dentro un animale:</p>
+<pre><code class="language-bash"># 1) crea un recinto con capienza 1 (annota l&#39;id che ti restituisce)
+curl -X POST http:&#47;&#47;localhost:3000&#47;api&#47;enclosures \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"name":"Gabbia singola","habitat":"voliera","capacity":1}&#39;
+
+# 2) metti un animale in quel recinto (sostituisci 99 con l&#39;id ricevuto sopra)
+curl -X POST http:&#47;&#47;localhost:3000&#47;api&#47;animals \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"name":"Solo","species":"Pappagallo","age":2,"enclosureId":99}&#39;
+</code></pre>
+<p>Nel terminale del server vedrai comparire:</p>
+<pre><code>[NOTIFICA] Il recinto "Gabbia singola" è ora pieno!
+</code></pre>
+<h3 id="5.5-perch-labbiamo-fatto-cos-il-principio">5.5 — Perché l&#8217;abbiamo fatto così (il principio)</h3>
+<p>Il service (logica importante) <strong>non dipende</strong> da come si manda la notifica
+(dettaglio tecnico): dipende solo dal contratto <code>Notifier</code>. Per cambiare canale
+(console → email) crei una nuova classe con lo stesso <code>invia()</code> e la colleghi in
+<code>app.js</code>, senza toccare il service. È lo <strong>stesso</strong> motivo per cui il service
+riceve i <em>repository</em> nel costruttore. Questa è la <strong>D</strong>.</p>
+<h3 id="5.6-esercizio">5.6 — Esercizio</h3>
+<p>Crea una classe <code>FakeNotifier extends Notifier</code> che invece di stampare salva i
+messaggi in un array <code>this.inviati</code>. In <code>app.js</code> collega quella al posto di
+<code>ConsoleNotifier</code> e verifica (con un <code>console.log</code>) che, riempiendo un recinto, il
+messaggio sia finito nell&#8217;array. Questo è esattamente ciò che faresti in un test.</p>
+<hr/>
+<h1 id="step-6-progetto-finale-fai-da-soloa-il-capstone">Step 6 — 🏆 Progetto finale: fai da solo&#47;a (il &#8220;capstone&#8221;)</h1>
+<p><strong>Cosa vuol dire &#8220;capstone&#8221;?</strong> È un termine inglese: la <em>capstone</em> è la pietra che
+si mette in cima a un arco o a un muro, l&#8217;ultima, quella che tiene insieme tutte le
+altre. In ambito didattico un &#8220;capstone project&#8221; è il <strong>progetto finale</strong> che
+raccoglie e mette alla prova tutto ciò che hai imparato nel percorso. Niente
+istruzioni passo-passo questa volta: ti do l&#8217;obiettivo, lo realizzi <strong>da solo&#47;a</strong>
+applicando ciò che hai visto negli step 1–5. È la prova che le competenze sono
+diventate tue.</p>
+<p><strong>Cosa costruisci:</strong> un sistema di <strong>adozioni a distanza</strong>. Una persona (lo
+&#8220;sponsor&#8221;) adotta un animale dello zoo; può scegliere un tipo di adozione (Base o
+Premium) e, al momento dell&#8217;adozione, riceve un messaggio di ringraziamento.</p>
+<p>Per non lasciarti nel vuoto, qui sotto trovi una <strong>traccia guidata</strong>: requisiti,
+schema da incollare, file da creare ed endpoint da esporre. Il <strong>codice dei metodi</strong>
+lo scrivi tu, riusando ciò che hai già fatto negli step 1–5.</p>
+<h3 id="6.1-i-requisiti-cosa-deve-fare">6.1 — I requisiti (cosa deve fare)</h3>
+<ul>
+<li>Posso <strong>creare</strong> un&#8217;adozione indicando: nome dello sponsor, id dell&#8217;animale, tipo
+(<code>base</code> o <code>premium</code>).</li>
+<li>Posso <strong>vedere la lista</strong> delle adozioni e il <strong>dettaglio</strong> di una.</li>
+<li><strong>Regole:</strong> l&#8217;animale deve esistere (altrimenti 404); il tipo deve essere <code>base</code>
+o <code>premium</code> (altrimenti 400).</li>
+<li>Quando l&#8217;adozione va a buon fine, lo sponsor riceve un <strong>messaggio</strong> diverso a
+seconda del tipo (qui via <code>Notifier</code>, come nello Step 5).</li>
+</ul>
+<h3 id="6.2-il-dato-model-migrazione">6.2 — Il dato (model + migrazione)</h3>
+<p>Aggiungi a <code>prisma&#47;schema.prisma</code>:</p>
+<pre><code class="language-prisma">model Adoption {
+  id          Int      @id @default(autoincrement())
+  sponsorName String
+  type        String   &#47;&#47; "base" oppure "premium"
+  animalId    Int
+  animal      Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+}
+</code></pre>
+<p><strong>Ora aggiungi la &#8220;relazione inversa&#8221; nel model <code>Animal</code>.</strong> Una relazione in
+Prisma va dichiarata su <strong>entrambi</strong> i lati: nel model <code>Adoption</code> hai detto &#8220;ogni
+adozione appartiene a un animale&#8221; (<code>animal Animal</code>); ora devi dire il contrario nel
+model <code>Animal</code>: &#8220;un animale può avere molte adozioni&#8221;. Senza questa riga, alla
+migrazione Prisma ti darà un errore di validazione (&#8220;manca il lato opposto della
+relazione&#8221;).</p>
+<p>Apri <code>model Animal</code> (sempre in <code>prisma&#47;schema.prisma</code>) e aggiungi <strong>una sola riga</strong>.
+Da così:</p>
+<pre><code class="language-prisma">model Animal {
+  id          Int     @id @default(autoincrement())
+  name        String
+  species     String
+  age         Int
+  enclosureId Int?
+  enclosure   Enclosure? @relation(fields: [enclosureId], references: [id], onDelete: SetNull)
+  &#47;&#47; ...altri campi...
+}
+</code></pre>
+<p>a così (👈 la riga nuova):</p>
+<pre><code class="language-prisma">model Animal {
+  id          Int     @id @default(autoincrement())
+  name        String
+  species     String
+  age         Int
+  enclosureId Int?
+  enclosure   Enclosure? @relation(fields: [enclosureId], references: [id], onDelete: SetNull)
+  adoptions   Adoption[]   &#47;&#47; 👈 un animale può avere molte adozioni
+  &#47;&#47; ...altri campi...
+}
+</code></pre>
+<blockquote>
+<p>Nota: <code>adoptions Adoption[]</code> <strong>non crea una colonna</strong> nella tabella <code>animals</code>. È
+un &#8220;campo virtuale&#8221; che serve solo a Prisma per fare le join (es. caricare le
+adozioni di un animale con <code>include: { adoptions: true }</code>). La colonna vera
+(<code>animalId</code>) sta nella tabella <code>adoptions</code>, sul lato &#8220;molti&#8221;.</p>
+</blockquote>
+<p>Infine crea la migrazione:</p>
+<pre><code class="language-bash">npx prisma migrate dev --name adozioni
+</code></pre>
+<h3 id="6.3-i-file-da-creare-la-colonna-completa">6.3 — I file da creare (la &#8220;colonna&#8221; completa)</h3>
+<p>Segui lo stesso schema delle altre risorse:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Cosa ci metti dentro</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>models&#47;Adoption.js</code></td>
+<td>Classe di dominio: costruttore, <code>validate()</code> (tipo base&#47;premium), <code>toJSON()</code>.</td>
+</tr>
+<tr>
+<td><code>repositories&#47;AdoptionRepository.js</code></td>
+<td>Query Prisma: <code>findAll</code>, <code>findById</code>, <code>create</code>.</td>
+</tr>
+<tr>
+<td><code>services&#47;AdoptionService.js</code></td>
+<td>Le regole: animale esiste? tipo valido? poi notifica.</td>
+</tr>
+<tr>
+<td><code>controllers&#47;AdoptionController.js</code></td>
+<td><code>getAll</code>, <code>getById</code>, <code>create</code> (legge <code>req.body</code>, risponde).</td>
+</tr>
+<tr>
+<td><code>routes&#47;adoptionRoutes.js</code></td>
+<td><code>GET &#47;</code>, <code>GET &#47;:id</code>, <code>POST &#47;</code>.</td>
+</tr>
+<tr>
+<td><code>app.js</code></td>
+<td>Costruisci le dipendenze e <strong>registra</strong> <code>app.use(&#39;&#47;api&#47;adoptions&#39;, ...)</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="6.4-gli-endpoint-da-esporre">6.4 — Gli endpoint da esporre</h3>
+<table>
+<thead>
+<tr>
+<th>Metodo</th>
+<th>URL</th>
+<th>Cosa fa</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>&#47;api&#47;adoptions</code></td>
+<td>Lista adozioni</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>&#47;api&#47;adoptions&#47;:id</code></td>
+<td>Dettaglio di un&#8217;adozione</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>&#47;api&#47;adoptions</code></td>
+<td>Crea un&#8217;adozione (body: <code>sponsorName</code>, <code>animalId</code>, <code>type</code>)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="6.5-dove-applicare-i-principi-con-i-rimandi-agli-step">6.5 — Dove applicare i principi (con i rimandi agli step)</h3>
+<ul>
+<li><strong>S (Step 1):</strong> regole solo nel service, HTTP solo nel controller, query solo nel
+repository. Niente logica fuori posto.</li>
+<li><strong>O (Step 2):</strong> per il messaggio diverso tra <code>base</code> e <code>premium</code>, <strong>non</strong> usare un
+<code>if</code>. Crea due classi (es. <code>AdozioneBase</code>, <code>AdozionePremium</code>) con un metodo
+<code>messaggioPerSponsor()</code>, esattamente come hai fatto con le <code>Diet</code>. Aggiungere un
+tipo nuovo (es. <code>vip</code>) dovrà voler dire &#8220;aggiungo una classe&#8221;, non &#8220;modifico le
+altre&#8221;.</li>
+<li><strong>D (Step 5):</strong> il messaggio allo sponsor passa dal <code>Notifier</code> iniettato nel
+service, non da un <code>console.log</code> scritto a mano.</li>
+</ul>
+<h3 id="6.6-come-capisci-di-aver-finito-checklist-test">6.6 — Come capisci di aver finito (checklist + test)</h3>
+<p>Prova questi comandi: se rispondono come indicato, ci sei.</p>
+<pre><code class="language-bash"># Crea un&#39;adozione Premium per l&#39;animale 1
+curl -X POST http:&#47;&#47;localhost:3000&#47;api&#47;adoptions \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"sponsorName":"Mario","animalId":1,"type":"premium"}&#39;
+# Atteso: 201 Created + nel log un messaggio di ringraziamento "premium"
+
+# Tipo non valido → deve dare 400
+curl -i -X POST http:&#47;&#47;localhost:3000&#47;api&#47;adoptions \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"sponsorName":"Mario","animalId":1,"type":"oro"}&#39;
+
+# Animale inesistente → deve dare 404
+curl -i -X POST http:&#47;&#47;localhost:3000&#47;api&#47;adoptions \
+  -H "Content-Type: application&#47;json" \
+  -d &#39;{"sponsorName":"Mario","animalId":9999,"type":"base"}&#39;
+
+# Lista adozioni
+curl http:&#47;&#47;localhost:3000&#47;api&#47;adoptions
+</code></pre>
+<ul>
+<li><input type="checkbox" />Le tre regole funzionano (201, 400, 404).</li>
+<li><input type="checkbox" />Aggiungere un tipo <code>vip</code> non richiede di modificare <code>AdozioneBase</code>&#47;<code>Premium</code>.</li>
+<li><input type="checkbox" />Nessuna regola è finita nel controller; nessuna query fuori dal repository.</li>
+</ul>
+<p><strong>Ultimo passo (il più importante):</strong> scrivi qualche riga che spieghi <em>quale
+principio hai applicato e dove</em>. Riuscire a spiegarlo è il segno che l&#8217;hai capito
+davvero — molto più del semplice &#8220;funziona&#8221;.</p>
+<hr/>
+<h2 id="metodo-per-ogni-step-ripetilo-sempre">🧭 Metodo per ogni step (ripetilo sempre)</h2>
+<ol>
+<li><strong>Prova prima a immaginare la versione &#8220;sbagliata&#8221;</strong> (l&#8217;if gigante, il log
+sparso): serve a sentire il problema.</li>
+<li><strong>Applica il principio</strong> seguendo i passi.</li>
+<li><strong>Dimostra il vantaggio</strong> aggiungendo qualcosa di nuovo <em>senza rompere</em> ciò che
+già funziona (sono gli esercizi 1.6, 2.7, &#8230;).</li>
+</ol>
+<blockquote>
+<p>In una frase: <strong>le classi ti danno mattoncini con dati e comportamenti; SOLID ti
+dice come incastrarli perché il muro non crolli quando aggiungi un piano.</strong></p>
+</blockquote>
+<p>Buon lavoro! 🦁</p>

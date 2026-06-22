@@ -1,0 +1,324 @@
+<h1 id="architettura-perch-il-codice-organizzato-cos">🧠 Architettura — Perché il codice è organizzato così</h1>
+<blockquote>
+<p>📍 <strong>Sei qui: passo 2 di 4.</strong> Prima di questo dovresti aver avviato il progetto
+con <code>010-GUIDA.md</code> (passo 1). Dopo questo → <code>030-PIANO-SOLID.md</code> (far crescere
+il progetto e imparare SOLID). Panoramica: <code>..&#47;00-INIZIA-DA-QUI.md</code>.</p>
+</blockquote>
+<p>Questo documento spiega <strong>il PERCHÉ</strong> dell&#8217;architettura: a cosa serve ogni livello,
+perché esistono le <em>route</em>, i <em>controller</em>, i <em>service</em>, i <em>repository</em> e i <em>model</em>,
+e cosa toccare (e per quale motivo) quando aggiungi una funzionalità.</p>
+<blockquote>
+<p>Cerchi i comandi per avviare il progetto? Sono nella <code>010-GUIDA.md</code>. Qui
+ragioniamo sull&#8217;organizzazione del codice. Prenditela con calma: questo è il
+documento che, una volta capito, ti fa sentire &#8220;a casa&#8221; nel progetto.</p>
+</blockquote>
+<hr/>
+<h2 id="1.-lidea-di-fondo-ogni-file-fa-una-cosa-sola">1. L&#8217;idea di fondo: ogni file fa UNA cosa sola</h2>
+<p>Potremmo scrivere tutta l&#8217;API in <strong>un unico file</strong>. Funzionerebbe… finché il
+progetto è piccolo. Poi diventa uno &#8220;spaghetti&#8221;: gestione HTTP, regole e query al
+database tutte mischiate. Risultato: difficile da leggere, impossibile da testare,
+e ogni modifica rischia di rompere qualcosa di scollegato.</p>
+<p>La soluzione è dividere il lavoro in <strong>livelli</strong>, e dare a ciascuno <strong>una sola
+responsabilità</strong>.</p>
+<h3 id="lanalogia-del-ristorante-">L&#8217;analogia del ristorante 🍝</h3>
+<p>Immagina un ristorante. Tu (il cliente) non entri in cucina a cucinarti il piatto:
+ci sono ruoli diversi, e ognuno fa il suo.</p>
+<table>
+<thead>
+<tr>
+<th>Nel ristorante</th>
+<th>Nel nostro codice</th>
+<th>Compito</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Il <strong>menù</strong></td>
+<td><strong>Route</strong></td>
+<td>Dice cosa puoi ordinare e a chi si rivolge la richiesta</td>
+</tr>
+<tr>
+<td>Il <strong>cameriere</strong></td>
+<td><strong>Controller</strong></td>
+<td>Prende l&#8217;ordine, lo porta in cucina, ti serve il piatto</td>
+</tr>
+<tr>
+<td>Lo <strong>chef</strong></td>
+<td><strong>Service</strong></td>
+<td>Conosce le ricette e le regole (&#8220;questo piatto è finito&#8221;)</td>
+</tr>
+<tr>
+<td>Il <strong>magazziniere</strong></td>
+<td><strong>Repository</strong></td>
+<td>È l&#8217;unico che entra in dispensa a prendere gli ingredienti</td>
+</tr>
+<tr>
+<td>La <strong>dispensa</strong></td>
+<td><strong>Database</strong></td>
+<td>Dove sono conservati i dati</td>
+</tr>
+<tr>
+<td>La <strong>ricetta scritta</strong></td>
+<td><strong>Model</strong></td>
+<td>Descrive un piatto: ingredienti (dati) + come si prepara (comportamenti)</td>
+</tr>
+</tbody>
+</table>
+<p>Il cameriere non cucina, lo chef non va in dispensa, il magazziniere non parla coi
+clienti. <strong>Ognuno fa il suo, e il ristorante funziona.</strong> Se domani cambi fornitore
+(database), lo sa solo il magazziniere: il cameriere e lo chef non se ne accorgono.</p>
+<h3 id="il-flusso-in-fila-indiana">Il flusso, in fila indiana</h3>
+<pre><code> Cliente (browser, curl, Postman)
+        │  HTTP
+        ▼
+ ┌─────────────┐
+ │   ROUTES    │  "Quale URL? Chi se ne occupa?"        → src&#47;routes&#47;
+ └─────────────┘
+        ▼
+ ┌─────────────┐
+ │ CONTROLLER  │  "Leggo la richiesta, preparo la       → src&#47;controllers&#47;
+ │             │   risposta HTTP." (niente regole)
+ └─────────────┘
+        ▼
+ ┌─────────────┐
+ │  SERVICE    │  "Applico le REGOLE: esiste?           → src&#47;services&#47;
+ │             │   è pieno? i dati sono validi?"
+ └─────────────┘
+        ▼
+ ┌─────────────┐
+ │ REPOSITORY  │  "Parlo io col database (Prisma).      → src&#47;repositories&#47;
+ │             │   Nessun altro lo fa."
+ └─────────────┘
+        ▼
+ ┌─────────────┐
+ │  DATABASE   │  SQLite (via Prisma)
+ └─────────────┘
+
+   (Lungo tutto il percorso si usano i MODEL: classi che    → src&#47;models&#47;
+    rappresentano Animale e Recinto con dati + comportamenti.)
+</code></pre>
+<p>La regola pratica: <strong>ogni livello parla solo con quello immediatamente sotto.</strong> Il
+controller non tocca mai il database; il repository non sa nulla di HTTP.</p>
+<hr/>
+<h2 id="2.-seguiamo-una-richiesta-vera-passo-per-passo">2. Seguiamo una richiesta vera, passo per passo</h2>
+<p>Niente chiarisce l&#8217;architettura come vedere <strong>un dato che viaggia</strong>. Seguiamo cosa
+succede quando qualcuno chiede il dettaglio dell&#8217;animale numero 1:</p>
+<pre><code>GET http:&#47;&#47;localhost:3000&#47;api&#47;animals&#47;1
+</code></pre>
+<ol>
+<li><p><strong>Route</strong> (<code>src&#47;routes&#47;animalRoutes.js</code>)
+Express guarda metodo + URL: <code>GET &#47;:id</code>. Sa che questa richiesta la gestisce
+<code>animalController.getById</code>. La passa lì.</p></li>
+<li><p><strong>Controller</strong> (<code>src&#47;controllers&#47;AnimalController.js</code>)
+Legge l&#8217;id dall&#8217;URL: <code>req.params.id</code> (è la stringa <code>"1"</code>, la converte in numero
+<code>1</code>). Poi chiama <code>animalService.getById(1)</code>. <strong>Non sa</strong> come si cerca un animale:
+lo chiede al service.</p>
+<pre><code class="language-js">getById = async (req, res) =&#62; {
+ const id = Number(req.params.id);
+ const animal = await this.animalService.getById(id);
+ res.status(200).json(animal); &#47;&#47; traduce il risultato in risposta HTTP
+};
+</code></pre></li>
+<li><p><strong>Service</strong> (<code>src&#47;services&#47;AnimalService.js</code>)
+Applica le regole. Qui la regola è: &#8220;se non esiste, è un errore 404&#8221;.</p>
+<pre><code class="language-js">async getById(id) {
+ const animal = await this.animalRepository.findById(id);
+ if (!animal) throw new NotFoundError(`Animale con id ${id} non trovato.`);
+ return animal;
+}
+</code></pre>
+<p><strong>Non sa</strong> scrivere SQL: per leggere dal DB chiede al repository.</p></li>
+<li><p><strong>Repository</strong> (<code>src&#47;repositories&#47;AnimalRepository.js</code>)
+È l&#8217;unico che parla con Prisma (il database). Fa la query e restituisce un
+oggetto <code>Animal</code> (un Model), non una riga grezza.</p>
+<pre><code class="language-js">async findById(id) {
+ const row = await prisma.animal.findUnique({ where: { id }, include: { enclosure: true } });
+ return Animal.fromPrisma(row);
+}
+</code></pre></li>
+<li><p><strong>Database</strong> → Prisma esegue l&#8217;SQL su SQLite e restituisce la riga.</p></li>
+<li><p><strong>Ritorno indietro</strong>: repository → service → controller. Il controller fa
+<code>res.status(200).json(animal)</code>. Quando trasforma l&#8217;oggetto in JSON, scatta il
+metodo <code>toJSON()</code> del <strong>Model</strong>, che decide la &#8220;forma&#8221; pubblica (aggiunge anche
+il campo calcolato <code>isAdult</code>).</p></li>
+<li><p>Il cliente riceve:
+<code>json
+{
+ "id": 1,
+ "name": "Leo",
+ "species": "Leone",
+ "age": 5,
+ "enclosureId": 1,
+ "isAdult": true
+}
+</code></p></li>
+</ol>
+<p>Hai visto? Ogni livello ha toccato <strong>solo la sua parte</strong>. Se domani cambia il modo
+di leggere dal DB, cambi solo il punto 4. Se cambia la regola del 404, solo il
+punto 3. È questo il vantaggio.</p>
+<hr/>
+<h2 id="3.-a-cosa-serve-ogni-livello-e-cosa-non-deve-fare">3. A cosa serve ogni livello (e cosa NON deve fare)</h2>
+<h3 id="routes-srcroutes">🛣️ Routes — <code>src&#47;routes&#47;</code></h3>
+<p><strong>Cosa fa:</strong> associa metodo HTTP + percorso a una funzione del controller.
+<code>GET &#47;api&#47;animals&#47;:id</code> → <code>animalController.getById</code>.</p>
+<p><strong>Cosa NON fa:</strong> nessuna logica, nessuna query. È solo una &#8220;mappa&#8221;.</p>
+<p><strong>Perché esiste:</strong> dà all&#8217;API un <strong>indirizzo pubblico stabile</strong>. Guardando il file
+delle route capisci in 10 secondi <em>cosa espone</em> l&#8217;API. E puoi cambiare un URL (es.
+da <code>&#47;api&#47;animals</code> a <code>&#47;api&#47;v2&#47;animals</code>) <strong>senza toccare</strong> il resto.</p>
+<h3 id="controller-srccontrollers">🎮 Controller — <code>src&#47;controllers&#47;</code></h3>
+<p><strong>Cosa fa:</strong> legge la richiesta (<code>req.params</code>, <code>req.body</code>), chiama il service,
+traduce il risultato in risposta HTTP (status + JSON).</p>
+<p><strong>Cosa NON fa:</strong> non contiene regole di business e non parla col database.</p>
+<p><strong>Perché esiste:</strong> è il <strong>traduttore tra il mondo HTTP e la logica</strong>. È l&#8217;unico che
+sa cosa sia un <code>201 Created</code> o un <code>req.body</code>. Così la logica (il service) resta
+pulita e riutilizzabile anche fuori da un&#8217;API (es. da uno script).</p>
+<h3 id="service-srcservices">🧩 Service — <code>src&#47;services&#47;</code></h3>
+<p><strong>Cosa fa:</strong> contiene le <strong>regole</strong>. Esempi reali: &#8220;l&#8217;animale esiste? altrimenti
+404&#8221;, &#8220;il recinto è pieno? allora 409&#8221;, &#8220;i dati sono validi?&#8221;.</p>
+<p><strong>Cosa NON fa:</strong> non sa nulla di HTTP (niente <code>req</code>&#47;<code>res</code>) e non scrive SQL.</p>
+<p><strong>Perché esiste:</strong> è il <strong>cervello</strong> dell&#8217;app. Le regole vivono qui, in un solo
+posto: se &#8220;un recinto pieno non accetta animali&#8221; un giorno cambia, lo modifichi
+<strong>una volta sola</strong> e vale ovunque.</p>
+<h3 id="repository-srcrepositories">🗄️ Repository — <code>src&#47;repositories&#47;</code></h3>
+<p><strong>Cosa fa:</strong> è l&#8217;<strong>unico</strong> punto che parla con Prisma&#47;database (<code>findMany</code>,
+<code>create</code>, <code>delete</code>…).</p>
+<p><strong>Cosa NON fa:</strong> non contiene regole di business.</p>
+<p><strong>Perché esiste:</strong> isola il database dal resto. Se domani passi da SQLite a
+PostgreSQL, o cambi ORM, <strong>modifichi solo questa cartella</strong>. Inoltre rende il
+service <strong>testabile</strong>: in un test gli passi un repository &#8220;finto&#8221; (vedi sezione 5).</p>
+<h3 id="model-srcmodels">🦁 Model — <code>src&#47;models&#47;</code></h3>
+<p><strong>Cosa fa:</strong> le classi <code>Animal</code> ed <code>Enclosure</code> uniscono <strong>dati + comportamenti</strong>
+(<code>validate()</code>, <code>isAdult()</code>, <code>isFull()</code>, <code>toJSON()</code>).</p>
+<p><strong>Perché esiste:</strong> una riga grezza del database è solo &#8220;dati morti&#8221;. Una classe ci
+mette accanto le <strong>regole che riguardano quel dato</strong> (è il cuore della
+programmazione a oggetti) e decide come l&#8217;oggetto si mostra all&#8217;esterno (<code>toJSON</code>).
+Esempio: <code>isAdult()</code> non è una colonna del DB, è un comportamento calcolato che
+vive sul Model.</p>
+<h3 id="gli-altri-file-di-supporto">🔌 Gli altri file di supporto</h3>
+<ul>
+<li><code>src&#47;app.js</code> → <strong>composition root</strong>: monta insieme tutti i pezzi (sezione 4).</li>
+<li><code>src&#47;server.js</code> → avvia il server sulla porta scelta.</li>
+<li><code>src&#47;middleware&#47;</code> → <code>asyncHandler</code> (cattura gli errori delle funzioni async) e
+<code>errorHandler</code> (risposte di errore coerenti, in un solo posto).</li>
+<li><code>src&#47;errors&#47;AppError.js</code> → errori che conoscono già il proprio status HTTP
+(404, 400, 409): così il service lancia <code>NotFoundError</code> e il resto &#8220;sa&#8221; che è 404.</li>
+<li><code>src&#47;config&#47;database.js</code> → una sola istanza condivisa di PrismaClient (se ne
+creassimo una per file, esauriremmo le connessioni al DB).</li>
+</ul>
+<hr/>
+<h2 id="4.-il-punto-che-confonde-di-pi-app.js-e-la-dependency-injection">4. Il punto che confonde di più: <code>app.js</code> e la Dependency Injection</h2>
+<p>In <code>src&#47;app.js</code> si fa il <strong>collegamento</strong> di tutti i pezzi. Per ogni risorsa,
+costruiamo la catena <strong>dall&#8217;interno verso l&#8217;esterno</strong>:</p>
+<pre><code class="language-js">&#47;&#47; 1) Costruisco le dipendenze: repository → service → controller
+const animalRepository = new AnimalRepository();
+const animalService = new AnimalService(animalRepository, enclosureRepository);
+const animalController = new AnimalController(animalService);
+
+&#47;&#47; 2) Creo il router passandogli il controller già pronto
+const animalRouter = createAnimalRouter(animalController);
+
+&#47;&#47; 3) APPENDO il router all&#39;app sotto un prefisso di URL
+app.use("&#47;api&#47;animals", animalRouter);
+</code></pre>
+<h3 id="cos-la-dependency-injection-spiegata-semplice">Cos&#8217;è la &#8220;Dependency Injection&#8221; (spiegata semplice)</h3>
+<p>Nota che il service <strong>non si crea da solo</strong> il repository: lo <strong>riceve</strong> nel
+costruttore (<code>new AnimalService(animalRepository, ...)</code>). Questo si chiama
+<em>Dependency Injection</em> (iniezione delle dipendenze).</p>
+<p>Analogia: invece di costringere lo chef a coltivarsi le verdure, gliele
+<strong>consegni</strong> già pronte. Vantaggi enormi:</p>
+<ul>
+<li><strong>Testabilità:</strong> in un test puoi consegnare al service un repository <strong>finto</strong>
+(che non tocca il database) e verificare solo le regole.</li>
+<li><strong>Sostituibilità:</strong> cambi l&#8217;ingrediente (l&#8217;implementazione) senza cambiare lo
+chef (la logica).</li>
+</ul>
+<blockquote>
+<p>Vedremo questo principio &#8220;in grande&#8221; nel <code>030-PIANO-SOLID.md</code>: è la <strong>D</strong> di SOLID.</p>
+</blockquote>
+<h3 id="altre-due-cose-da-sapere-su-app.js">Altre due cose da sapere su <code>app.js</code></h3>
+<p><strong>Perché il prefisso <code>&#47;api&#47;animals</code>?</strong> Le route dentro <code>animalRoutes.js</code> sono
+relative (<code>&#47;</code>, <code>&#47;:id</code>…). Montandole sotto <code>&#47;api&#47;animals</code>, l&#8217;URL finale diventa
+<code>&#47;api&#47;animals&#47;:id</code>. Cambiando solo il prefisso sposti l&#8217;intera risorsa.</p>
+<p><strong>Attenzione all&#8217;ordine:</strong> i middleware di errore (<code>notFoundHandler</code>,
+<code>errorHandler</code>) vanno montati <strong>per ultimi</strong>, dopo tutte le route. Express esegue i
+middleware nell&#8217;ordine in cui li scrivi: se mettessi il 404 prima delle route,
+intercetterebbe tutto e nessuna route risponderebbe.</p>
+<hr/>
+<h2 id="5.-voglio-aggiungere-un-endpoint-cosa-tocco-e-perch">5. ⭐ Voglio aggiungere un endpoint: cosa tocco e PERCHÉ</h2>
+<h3 id="caso-1-un-nuovo-endpoint-su-una-risorsa-che-esiste-gi">Caso 1 — Un nuovo endpoint su una risorsa che esiste già</h3>
+<p>Esempio: <code>GET &#47;api&#47;animals&#47;adults</code> (solo gli animali adulti).</p>
+<table>
+<thead>
+<tr>
+<th>Tocchi</th>
+<th>Perché</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>routes&#47;animalRoutes.js</code></td>
+<td>Per <strong>dichiarare il nuovo URL</strong> e collegarlo a un metodo del controller.</td>
+</tr>
+<tr>
+<td><code>controllers&#47;AnimalController.js</code></td>
+<td>Per il metodo che riceve la richiesta e risponde.</td>
+</tr>
+<tr>
+<td><code>services&#47;AnimalService.js</code></td>
+<td>Per la <strong>regola</strong> (&#8220;adulto = età ≥ 2&#8221;) — qui, non nel controller.</td>
+</tr>
+<tr>
+<td><code>repositories&#47;AnimalRepository.js</code></td>
+<td>Solo se serve una <strong>query nuova</strong> (es. filtrare per età).</td>
+</tr>
+</tbody>
+</table>
+<p>Si parte dall&#8217;URL (route) e si scende: ogni livello aggiunge la sua parte. Se la
+regola si può esprimere con dati già disponibili, il repository non lo tocchi.</p>
+<h3 id="caso-2-una-risorsa-completamente-nuova">Caso 2 — Una risorsa completamente nuova</h3>
+<p>Esempio: i <strong>guardiani</strong> (<code>Keeper</code>). Qui crei l&#8217;intera &#8220;colonna&#8221;:</p>
+<ol>
+<li><strong><code>prisma&#47;schema.prisma</code></strong> → definisci il <code>model Keeper</code>.</li>
+<li><strong>migrazione</strong> → <code>npx prisma migrate dev --name aggiunto-keeper</code>.</li>
+<li><strong><code>models&#47;Keeper.js</code></strong> → la classe di dominio (dati + validazione).</li>
+<li><strong><code>repositories&#47;KeeperRepository.js</code></strong> → le query.</li>
+<li><strong><code>services&#47;KeeperService.js</code></strong> → le regole.</li>
+<li><strong><code>controllers&#47;KeeperController.js</code></strong> → la traduzione HTTP.</li>
+<li><strong><code>routes&#47;keeperRoutes.js</code></strong> → gli URL <code>&#47;api&#47;keepers</code>.</li>
+<li><strong><code>app.js</code></strong> → <strong>registri</strong> le rotte e colleghi le dipendenze.</li>
+</ol>
+<p>Sembrano tanti file, ma ognuno è piccolo e fa una cosa sola: è proprio questo che
+ti permette di lavorare senza rompere il resto.</p>
+<blockquote>
+<p>💡 <strong>Perché la route da sola non basta?</strong> Aggiungere il file in <code>routes&#47;</code> non fa
+nulla finché non lo <strong>registri</strong> in <code>app.js</code> con <code>app.use(...)</code>. La route è la
+&#8220;mappa&#8221;, ma è <code>app.js</code> che la collega all&#8217;applicazione.</p>
+</blockquote>
+<hr/>
+<h2 id="6.-faq-le-domande-che-vengono-sempre">6. FAQ — le domande che vengono sempre</h2>
+<p><strong>&#8220;Perché non metto la query direttamente nel controller? Sarebbe più corto.&#8221;</strong>
+All&#8217;inizio sì. Ma appena due endpoint hanno bisogno della stessa query (o regola),
+ti ritrovi a copiarla. Coi livelli la scrivi una volta e la riusi; e quando c&#8217;è un
+bug, sai subito dove guardare.</p>
+<p><strong>&#8220;Perché la regola sta nel service e non nel controller?&#8221;</strong>
+Perché il controller può cambiare (es. da REST a GraphQL) senza riscrivere le
+regole. Le regole sono il valore dell&#8217;app: vivono al sicuro nel service.</p>
+<p><strong>&#8220;Ho aggiunto la route ma l&#8217;endpoint dà 404. Perché?&#8221;</strong>
+Quasi sempre hai dimenticato di registrarla in <code>app.js</code>, oppure l&#8217;hai messa <strong>dopo</strong>
+il <code>notFoundHandler</code>.</p>
+<p><strong>&#8220;Devo per forza creare tutti e 5 i file per ogni cosa?&#8221;</strong>
+No: per un endpoint su una risorsa esistente ne tocchi 1–3 (Caso 1). I 5 livelli
+completi servono solo quando introduci una <strong>risorsa nuova</strong>.</p>
+<p><strong>&#8220;Tutti questi livelli per un progetto così piccolo non sono troppi?&#8221;</strong>
+Per lo zoo, in effetti, &#8220;basterebbe meno&#8221;. Ma stiamo imparando lo <strong>schema</strong> che
+useremo su progetti veri, dove questa struttura ti salva. Imparalo qui, dove è
+semplice vederlo tutto insieme.</p>
+<hr/>
+<h2 id="7.-in-una-frase">7. In una frase</h2>
+<blockquote>
+<p>Le route dicono <strong>dove</strong>, i controller <strong>come rispondere in HTTP</strong>, i service
+<strong>cosa è permesso</strong>, i repository <strong>come si parla col database</strong>, i model <strong>cosa
+sono i dati e come si comportano</strong>. Separarli costa qualche file in più oggi, ma
+ti fa risparmiare ore quando il progetto cresce.</p>
+</blockquote>
+<p>Pronto a far crescere il progetto e imparare i principi SOLID? → <code>030-PIANO-SOLID.md</code>.</p>
