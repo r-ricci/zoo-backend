@@ -64,6 +64,10 @@ export default class AnimalService {
     return this.animalRepository.findAdults();
   }
 
+  async getYoungs() {
+    return this.animalRepository.findYoungs();
+  }
+
   async create(payload: any) {
     const animal = new Animal(payload);
     const errors = animal.validate();
