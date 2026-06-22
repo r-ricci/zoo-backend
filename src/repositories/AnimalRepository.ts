@@ -28,7 +28,12 @@ export default class AnimalRepository {
 
   async findAdults() {
     const all = await this.findAll();
-    return all.filter((a) => a!.isAdult());
+    return all.filter((a: Animal) => a!.isAdult());
+  }
+
+  async findYoungs() {
+    const all = await this.findAll();
+    return all.filter((a: Animal) => a!.isAdult());
   }
 
   async create(data: Animal) {

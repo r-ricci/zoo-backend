@@ -65,6 +65,10 @@ export default class Animal {
     return this.age >= 2;
   }
 
+  isYoung(): boolean {
+    return this.age < 2;
+  }
+
   toJSON() {
     return {
       id: this.id!,

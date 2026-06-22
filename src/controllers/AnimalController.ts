@@ -58,6 +58,12 @@ export default class AnimalController {
     res.status(200).json(animals);
   };
 
+  // GET /api/animals/youngs
+  getYoungs = async (_req: Request, res: Response) => {
+    const animals = await this.animalService.getYoungs();
+    res.status(200).json(animals);
+  };
+
   // GET /api/animals/:id/razione
   getRazione = async (req: Request, res: Response) => {
     const id = Number(req.params.id); // i params sono stringhe: convertiamo
