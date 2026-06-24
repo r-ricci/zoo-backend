@@ -15,6 +15,7 @@ const app = createApp();
 
 const server = app.listen(PORT, () => {
   console.log(`🦁 Zoo API in ascolto su http://localhost:${PORT}`);
+  console.log("ciao");
   console.log(`   Healthcheck: http://localhost:${PORT}/health`);
 });
 
