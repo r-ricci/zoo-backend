@@ -7,4 +7,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4        # 1. scarica il codice
-      - run: docker compose up -d --build # 2. costruisci e avvia l'app
+      - run: docker compose up -d --build --force-recreate # 2. costruisci e avvia l'app
