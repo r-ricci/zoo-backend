@@ -1,6 +1,6 @@
 # Da quale "base" partiamo: un'immagine ufficiale che contiene già Linux + Node.js 20.
 # "slim" vuol dire versione leggera (senza programmi inutili). È il punto di partenza.
-FROM node:20-slim
+FROM node:22-slim
 
 # "RUN" esegue un comando DURANTE la costruzione dell'immagine.
 # Qui installiamo "openssl", un programma di sistema che serve a Prisma (lo strumento
