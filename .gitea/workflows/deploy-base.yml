@@ -18,7 +18,8 @@ jobs:
     steps:
       # 1) Scarica il codice del repo dentro il job.
       - name: Checkout del codice
-        uses: actions/checkout@v4
+        run: |
+          nslookup gitea
 
       # 2) Builda l'immagine e (ri)avvia i container sull'host Docker.
       #    Funziona perché il runner ha accesso al docker socket della macchina.
