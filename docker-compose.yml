@@ -1,6 +1,8 @@
 # "services" elenca i pezzi che compongono l'applicazione. Qui ne abbiamo uno: l'API.
 services:
   api:
+    networks:
+      - gitea-net
     # "build" dice a Compose di COSTRUIRE l'immagine usando il Dockerfile di questa
     # cartella (il "." significa "qui"). In pratica esegue il Dockerfile del File 1.
     build:
