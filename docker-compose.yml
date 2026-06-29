@@ -29,9 +29,6 @@ services:
     volumes:
       - zoo-data:/app/prisma
 
-    networks:
-      - gitea-net
-
     # Se l'app va in crash, Docker la fa ripartire da sola (ma non se la fermo io).
     restart: unless-stopped
 
