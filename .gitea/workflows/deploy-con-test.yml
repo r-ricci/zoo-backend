@@ -24,17 +24,21 @@ jobs:
       - name: Avvia l'app per il test
         run: docker compose up -d --build
 
-      # Aspetta che il server sia pronto e interroga /health: se non risponde
-      # 200, il comando fallisce e l'intero job "test" fallisce.
-      - name: Health-check su /health
+      # Health-check VIA RETE: il job e l'app sono entrambi sulla rete "gitea-net",
+      # quindi il job raggiunge l'app per NOME (zoo-api) sulla porta 3000.
+      # (Funziona perché nel docker-compose.yml dell'app il servizio è attaccato a
+      # gitea-net; vedi modulo 025/050.) Se /health non risponde 200, il job fallisce.
+      - name: Health-check su zoo-api:3000/health
         run: |
-          for i in $(seq 1 15); do
-            if curl -fsS http://host.docker.internal:3000/health > /dev/null; then
+          for i in $(seq 1 30); do
+            if curl -fsS http://zoo-api:3000/health > /dev/null; then
               echo "✅ /health risponde"; exit 0
             fi
-            echo "...attendo il server ($i)"; sleep 2
+            echo "...attendo che l'app risponda ($i)"; sleep 3
           done
-          echo "❌ /health non risponde"; exit 1
+          echo "❌ /health non risponde. Ultimi log:"
+          docker logs --tail 50 zoo-api || true
+          exit 1
 
       - name: Spegni l'app di test
         if: always()                 # esegui anche se i passi sopra falliscono

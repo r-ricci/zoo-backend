@@ -1,58 +1,59 @@
-# Da quale "base" partiamo: un'immagine ufficiale che contiene già Linux + Node.js 20.
-# "slim" vuol dire versione leggera (senza programmi inutili). È il punto di partenza.
+# =============================================================================
+#  Dockerfile  —  La "ricetta" per costruire l'immagine del nostro servizio
+# =============================================================================
+#  PROGETTO TypeScript eseguito con "tsx".
+#  Scelta importante: in sviluppo eseguiamo i file .ts DIRETTAMENTE con tsx
+#  (niente passo di compilazione, niente cartella dist). Per coerenza, facciamo
+#  la stessa cosa anche qui dentro Docker: il container avvia l'app con tsx.
+#  Cosi' l'immagine si comporta esattamente come l'ambiente di sviluppo e non
+#  introduciamo concetti nuovi (build, dist) che il progetto non usa.
+#
+#  SCELTA DELL'IMMAGINE: usiamo "node:20-slim" (Debian) invece di "alpine".
+#  Motivo: Prisma usa un motore nativo che dipende da OpenSSL e dalla libc di
+#  sistema. Alpine usa "musl libc" e spesso Prisma non rileva OpenSSL -> errori
+#  "Could not parse schema engine response". Debian (glibc) e' piu' liscia.
+# =============================================================================
+
+# Base: Linux + Node.js 20 (versione "slim", leggera). Versione fissata per build
+# riproducibili.
 FROM node:22-slim
 
-# "RUN" esegue un comando DURANTE la costruzione dell'immagine.
-# Qui installiamo "openssl", un programma di sistema che serve a Prisma (lo strumento
-# che parla col database). L'ultima riga cancella i file temporanei dell'installazione,
-# così l'immagine non si gonfia inutilmente.
+# Prisma ha bisogno di openssl per il suo motore; ca-certificates per scaricare in
+# sicurezza. Puliamo la cache di apt nello stesso RUN per non gonfiare l'immagine.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       openssl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# "WORKDIR" sceglie la cartella di lavoro DENTRO l'immagine: da qui in poi è come se
-# avessi fatto "cd /app". Tutti i comandi successivi girano dentro /app.
+# Cartella di lavoro dentro l'immagine.
 WORKDIR /app
 
-# "COPY" copia file dal mio computer DENTRO l'immagine.
-# Copiamo PRIMA solo i file delle dipendenze (package.json). Perché prima solo questi?
-# Perché se domani cambio il codice ma non le librerie, Docker riusa l'installazione
-# già fatta invece di rifarla: le ricostruzioni diventano molto più veloci.
+# Copiamo PRIMA solo i package*.json: cosi' Docker riusa il layer dell'install se le
+# dipendenze non cambiano (build piu' veloci).
 COPY package*.json ./
 
-# Installiamo le dipendenze del progetto. Installiamo TUTTO (anche "tsx"), perché
-# l'app la eseguiamo proprio con tsx, senza compilarla: tsx ci serve quindi davvero.
+# Installiamo TUTTE le dipendenze (anche le devDependencies): qui ci serve "tsx", con
+# cui eseguiamo i .ts. (Non usiamo --omit=dev proprio perche' tsx ci serve a runtime.)
 RUN npm install
 
-# Copiamo lo schema del database e generiamo il "Prisma Client" (il codice che permette
-# all'app di parlare col database). Lo facciamo qui perché dipende solo dallo schema.
+# Schema Prisma + generazione del client (e dei suoi tipi).
 COPY prisma ./prisma
 RUN npx prisma generate
 
-# Ora copiamo TUTTO il resto del nostro codice (i file .ts, le cartelle src, ecc.).
+# Tutto il resto del codice sorgente (.ts, src/, ...).
 COPY . .
 
-# SICUREZZA: non facciamo girare l'app come "amministratore" (root).
-# - "chmod +x" rende ESEGUIBILE lo script di avvio (senza, il container non parte).
-# - "chown" dà i permessi della cartella all'utente "node" (già presente nell'immagine,
-#   senza privilegi speciali); serve anche perché SQLite deve poter scrivere il database.
-# - "USER node" dice: da qui in poi lavora come quell'utente normale.
+# SICUREZZA: non eseguiamo come root. L'immagine node ha gia' l'utente "node".
+# Diamo i permessi sulla cartella (SQLite deve poter scrivere il file del DB).
 RUN chmod +x docker-entrypoint.sh && chown -R node:node /app
 USER node
 
-# "EXPOSE" dichiara che l'app, dentro il container, ascolta sulla porta 3000.
-# È soprattutto un'indicazione: la porta la "apriamo" davvero nel docker-compose.yml.
 EXPOSE 3000
 
-# "HEALTHCHECK": Docker controlla da solo, ogni 30 secondi, che l'app risponda su /health.
-# Se per più tentativi di fila non risponde, segna il container come "non in salute".
+# Docker controlla periodicamente che l'app risponda su /health.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-# "ENTRYPOINT" è lo script che parte SEMPRE all'avvio del container (lo creiamo sotto,
-# è il File 2): prepara il database e poi avvia ciò che è scritto in "CMD".
+# ENTRYPOINT: lo script applica le migrazioni del DB, poi lancia il CMD.
+# CMD: avvia il server con tsx, eseguendo direttamente il .ts (come in sviluppo).
 ENTRYPOINT ["./docker-entrypoint.sh"]
-
-# "CMD" è il comando che avvia l'app. Usiamo "tsx" per eseguire direttamente il file
-# .ts del server — esattamente come in sviluppo, SENZA compilare in /dist.
 CMD ["npx", "tsx", "src/server.ts"]

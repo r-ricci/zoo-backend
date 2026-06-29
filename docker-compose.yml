@@ -1,39 +1,46 @@
-# "services" elenca i pezzi che compongono l'applicazione. Qui ne abbiamo uno: l'API.
+# =============================================================================
+#  docker-compose.yml  —  Orchestrazione del nostro stack con un comando solo
+# =============================================================================
+#  Con Docker Compose descriviamo i servizi che compongono l'applicazione e li
+#  avviamo tutti insieme con "docker compose up". Per ora abbiamo un solo
+#  servizio (l'API + SQLite nello stesso container), ma la struttura e' pronta
+#  per aggiungerne altri (es. un db Postgres, un frontend...) in futuro.
+#
+#  Nota: la versione "version:" in cima e' ormai deprecata in Compose v2, quindi
+#  la omettiamo volutamente.
+# =============================================================================
+
 services:
   api:
-    # "build" dice a Compose di COSTRUIRE l'immagine usando il Dockerfile di questa
-    # cartella (il "." significa "qui"). In pratica esegue il Dockerfile del File 1.
+    # Costruisce l'immagine usando il Dockerfile nella cartella corrente.
     build:
       context: .
       dockerfile: Dockerfile
-    # Diamo un nome al container, così è facile da riconoscere.
     container_name: zoo-api
 
-    # "ports" collega una porta del mio computer a una del container.
-    # "3000:3000" = la porta 3000 del mio PC punta alla 3000 del container: così l'app
-    # è raggiungibile su http://localhost:3000.
+    # Mappa la porta del container (3000) sulla porta del nostro pc (3000).
+    # Formato "host:container". Cambia il primo numero per usare un'altra porta locale.
     ports:
       - "3000:3000"
 
-    # "environment" sono le variabili che passiamo all'app.
+    # Variabili d'ambiente passate al container.
     environment:
-      # Dove sta il file del database SQLite, dentro il container.
+      # SQLite scrivera' il file dentro /app/prisma. Lo montiamo su un volume
+      # (sotto) cosi' i dati SOPRAVVIVONO al riavvio/ricreazione del container.
       DATABASE_URL: "file:/app/prisma/dev.db"
-      # La porta su cui l'app ascolta, e la modalità "produzione".
       PORT: 3000
       NODE_ENV: production
 
-    # "volumes" è un "cassetto esterno" dove salviamo i dati del database.
-    # Senza, ogni volta che ricreo il container i dati sparirebbero. Così invece
-    # SOPRAVVIVONO ai riavvii.
+    # VOLUME: persistenza dei dati. Senza questo, ogni "docker compose down"
+    # cancellerebbe il database. Il volume nominato 'zoo-data' vive separato
+    # dal ciclo di vita del container.
     volumes:
       - zoo-data:/app/prisma
 
-    # Se l'app va in crash, Docker la fa ripartire da sola (ma non se la fermo io).
+    # Riavvia il container se va in crash (ma non se lo fermiamo noi).
     restart: unless-stopped
 
-    # Controllo automatico di "salute": Docker chiama /health ogni tot e capisce se
-    # l'app è viva. Se non risponde, la segna come "non in salute".
+    # Compose puo' leggere lo stato dell'HEALTHCHECK definito nel Dockerfile.
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -41,6 +48,20 @@ services:
       retries: 3
       start_period: 10s
 
-# Qui "dichiariamo" il cassetto esterno (il volume) usato sopra.
+    # Mettiamo l'app sulla rete condivisa "gitea-net" (quella creata dal compose di
+    # Gitea). Cosi' tutti i container parlano per NOME: durante la CI/CD il container
+    # del job raggiunge l'app come "zoo-api:3000" per l'health-check.
+    networks:
+      - gitea-net
+
+# Dichiarazione del volume nominato usato sopra.
 volumes:
   zoo-data:
+
+networks:
+  # "external: true" = NON creo questa rete qui, mi AGGANCIO a quella gia' creata dal
+  # compose di Gitea (in devops-lezione/gitea/). PREREQUISITO: Gitea deve essere gia'
+  # avviata (la rete "gitea-net" deve esistere), altrimenti Docker dice
+  # "network gitea-net not found".
+  gitea-net:
+    external: true
