@@ -32,16 +32,22 @@ jobs:
       - name: Checkout del codice
         uses: actions/checkout@v4
 
-      - name: Login al registry di Gitea
-        run: echo "${{ secrets.REG_PASS }}" | docker login localhost:3030 -u "${{ secrets.REG_USER }}" --password-stdin
-
       - name: "Build immagine (due tag: la versione e 'latest')"
         run: docker build -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" .
 
-      - name: Push sul registry
+      - name: Push su registry gitea
         run: |
+          docker login localhost:3030 -u "${{ github.REG_USER_GITEA }}" -p "${{ secrets.REG_PASS_GITEA }}"
           docker push "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:latest"
+          docker logout
+
+      - name: Push su registry dockerhub
+        run: |
+          docker login -u "${{ github.REG_USER_DOCKERHUB }}" -p "${{ secrets.REG_PASS_DOCKERHUB }}"
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
+          docker logout
 
   # --- FASE 2: deploy (SOLO se la build è andata) -------------------------
   deploy:
@@ -54,7 +60,7 @@ jobs:
       - name: (Ri)avvia il container dall'immagine scaricata
         run: |
           docker rm -f zoo-api || true     # rimuove il vecchio container se c'è
-          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ gitea.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE:latest"
+          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ github.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE:latest"
 
       - name: Fine
         run: echo "✅ Pubblicata e deployata $IMAGE:${{ github.sha }} (e :latest)"
