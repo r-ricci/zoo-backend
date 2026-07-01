@@ -37,14 +37,14 @@ jobs:
 
       - name: Push su registry gitea
         run: |
-          docker login localhost:3030 -u "${{ gitea.REG_USER_GITEA }}" -p "${{ secrets.REG_PASS_GITEA }}"
+          docker login localhost:3030 -u "${{ vars.REG_USER_GITEA }}" -p "${{ secrets.REG_PASS_GITEA }}"
           docker push "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:latest"
           docker logout
 
       - name: Push su registry dockerhub
         run: |
-          docker login -u "${{ gitea.REG_USER_DOCKERHUB }}" -p "${{ secrets.REG_PASS_DOCKERHUB }}"
+          docker login -u "${{ vars.REG_USER_DOCKERHUB }}" -p "${{ secrets.REG_PASS_DOCKERHUB }}"
           docker push "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:latest"
           docker logout
@@ -60,7 +60,7 @@ jobs:
       - name: (Ri)avvia il container dall'immagine scaricata
         run: |
           docker rm -f zoo-api || true     # rimuove il vecchio container se c'è
-          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ github.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE:latest"
+          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ vars.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE:latest"
 
       - name: Fine
         run: echo "✅ Pubblicata e deployata $IMAGE:${{ github.sha }} (e :latest)"
