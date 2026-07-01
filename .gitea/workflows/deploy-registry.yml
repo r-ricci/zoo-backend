@@ -37,14 +37,14 @@ jobs:
 
       - name: Push su registry gitea
         run: |
-          docker login localhost:3030 -u "${{ github.REG_USER_GITEA }}" -p "${{ secrets.REG_PASS_GITEA }}"
+          docker login localhost:3030 -u "${{ gitea.REG_USER_GITEA }}" -p "${{ secrets.REG_PASS_GITEA }}"
           docker push "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:latest"
           docker logout
 
       - name: Push su registry dockerhub
         run: |
-          docker login -u "${{ github.REG_USER_DOCKERHUB }}" -p "${{ secrets.REG_PASS_DOCKERHUB }}"
+          docker login -u "${{ gitea.REG_USER_DOCKERHUB }}" -p "${{ secrets.REG_PASS_DOCKERHUB }}"
           docker push "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:latest"
           docker logout
