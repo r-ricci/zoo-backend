@@ -23,7 +23,7 @@ env:
   # localhost:3030 = il registry di Gitea (visto dal Docker della macchina).
   # github.repository = "utente/repo" → es. mario/zoo-backend
   GITEA_URL: localhost:3030
-  IMAGE_GITEA: $GITEA_URL/${{ github.repository }}
+  IMAGE_GITEA: localhost:3030/${{ github.repository }}
   IMAGE_DOCKERHUB: riccir1/zoo-backend
 
 jobs:
