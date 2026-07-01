@@ -23,8 +23,8 @@ env:
   # localhost:3030 = il registry di Gitea (visto dal Docker della macchina).
   # github.repository = "utente/repo" → es. mario/zoo-backend
   GITEA_URL: localhost:3030
-  IMAGE_GITEA: "$GITEA_URL/${{ github.repository }}"
-  IMAGE_DOCKERHUB: "riccir1/zoo-backend"
+  IMAGE_GITEA: $GITEA_URL/${{ github.repository }}
+  IMAGE_DOCKERHUB: riccir1/zoo-backend
 
 jobs:
   # --- FASE 1: build + push dell'immagine sul registry --------------------
@@ -34,7 +34,7 @@ jobs:
       - name: Checkout del codice
         uses: actions/checkout@v4
 
-      - name: "Build immagine (due tag: la versione e 'latest')"
+      - name: "Build immagine"
         run: docker build -t "$IMAGE_GITEA:${{ github.sha }}" -t "$IMAGE_GITEA:latest" -t "$IMAGE_DOCKERHUB:${{ github.sha }}" -t "$IMAGE_DOCKERHUB:latest" .
 
       - name: Push su registry gitea
