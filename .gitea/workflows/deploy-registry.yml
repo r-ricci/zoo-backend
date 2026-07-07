@@ -56,13 +56,16 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-and-push           # parte solo se build-and-push è verde
     steps:
-      - name: Scarica l'immagine pubblicata
-        run: docker pull "$IMAGE:latest"
+      - name: Scarica l'immagine pubblicata (da gitea)
+        run: docker pull "$IMAGE_GITEA:latest"
 
       - name: (Ri)avvia il container dall'immagine scaricata
         run: |
           docker rm -f zoo-api || true     # rimuove il vecchio container se c'è
-          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ vars.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE:latest"
+          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ vars.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE_GITEA:latest"
+
+      - name: Deploy su render
+        run: curl -sS --fail "${{ secrets.RENDER_DEPLOY_HOOK }}"
 
       - name: Fine
         run: echo "✅ Pubblicata e deployata $IMAGE:${{ github.sha }} (e :latest)"
