@@ -65,7 +65,7 @@ jobs:
           docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ vars.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE_GITEA:latest"
 
       - name: Deploy su render
-        run: curl -sS --fail "${{ secrets.RENDER_DEPLOY_HOOK }}"
+        run: curl --silent --show-error --fail "${{ secrets.RENDER_DEPLOY_HOOK }}"
 
       - name: Fine
         run: echo "✅ Pubblicata e deployata $IMAGE:${{ github.sha }} (e :latest)"
