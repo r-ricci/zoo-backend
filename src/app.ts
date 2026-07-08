@@ -11,6 +11,7 @@
 
 import express from "express";
 import { pinoHttp } from "pino-http";
+import { register, httpRequests } from "./metrics.js";
 
 import AnimalRepository from "./repositories/AnimalRepository.js";
 import EnclosureRepository from "./repositories/EnclosureRepository.js";
@@ -45,6 +46,18 @@ export default function createApp() {
   // Logga automaticamente OGNI richiesta: metodo, url, status e durata, in JSON.
   app.use(pinoHttp());
 
+  // Conta ogni richiesta quando finisce.
+  app.use((req, res, next) => {
+    res.on("finish", () => {
+      httpRequests.inc({
+        method: req.method,
+        route: req.path,
+        status: res.statusCode,
+      });
+    });
+    next();
+  });
+
   // --- COSTRUZIONE DELLE DIPENDENZE (dall'interno verso l'esterno) ---
   const animalRepository = new AnimalRepository();
   const enclosureRepository = new EnclosureRepository();
@@ -75,6 +88,12 @@ export default function createApp() {
   // --- HEALTHCHECK ---
   app.get("/health", (_req, res) => {
     res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  // Endpoint che espone le metriche (lo leggerà Prometheus).
+  app.get("/metrics", async (req, res) => {
+    res.set("Content-Type", register.contentType);
+    res.end(await register.metrics());
   });
 
   // --- MONTAGGIO DELLE ROTTE ---
