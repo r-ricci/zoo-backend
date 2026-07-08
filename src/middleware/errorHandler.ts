@@ -20,7 +20,7 @@ export function notFoundHandler(req: Request, res: Response, _next: any) {
 // 2) Gestore di errori vero e proprio.
 export function errorHandler(
   err: any,
-  _req: Request,
+  req: Request,
   res: Response,
   _next: any,
 ): void {
@@ -46,7 +46,7 @@ export function errorHandler(
   }
 
   // Qualsiasi altra cosa = bug non previsto: log dello stack, 500 generico.
-  console.error("💥 Errore non gestito:", err);
+  req.log.error("💥 Errore non gestito:", err);
   res.status(500).json({
     error: "InternalServerError",
     message: "Si e verificato un errore imprevisto.",

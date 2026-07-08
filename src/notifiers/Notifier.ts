@@ -1,3 +1,7 @@
+import pino from "pino";
+
+const logger = pino();
+
 // 1) L'ASTRAZIONE (il "contratto").
 //    È una classe base che NON fa il lavoro vero: serve solo a fissare la regola
 //    "chi notifica deve avere un metodo invia(messaggio)".
@@ -15,6 +19,6 @@ export class Notifier {
 //    Qui il "come" è semplice: scrive il messaggio nella console del server.
 export class ConsoleNotifier extends Notifier {
   override invia(messaggio: string) {
-    console.log("[NOTIFICA]", messaggio);
+    logger.info(`[NOTIFICA] ${messaggio}`);
   }
 }

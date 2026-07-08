@@ -9,9 +9,8 @@
 //  server.js apposta, cosi' i test importano l'app senza aprire una porta.
 // ============================================================================
 
-// ciao
-
 import express from "express";
+import { pinoHttp } from "pino-http";
 
 import AnimalRepository from "./repositories/AnimalRepository.js";
 import EnclosureRepository from "./repositories/EnclosureRepository.js";
@@ -42,6 +41,9 @@ export default function createApp() {
 
   // express.json() legge il body JSON e lo mette in req.body.
   app.use(express.json());
+
+  // Logga automaticamente OGNI richiesta: metodo, url, status e durata, in JSON.
+  app.use(pinoHttp());
 
   // --- COSTRUZIONE DELLE DIPENDENZE (dall'interno verso l'esterno) ---
   const animalRepository = new AnimalRepository();
