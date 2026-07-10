@@ -22,9 +22,7 @@ on:
 env:
   # localhost:3030 = il registry di Gitea (visto dal Docker della macchina).
   # github.repository = "utente/repo" → es. mario/zoo-backend
-  GITEA_URL: localhost:3030
-  IMAGE_GITEA: localhost:3030/${{ github.repository }}
-  IMAGE_DOCKERHUB: riccir1/zoo-backend
+  IMAGE: localhost:3030/${{ github.repository }}
 
 jobs:
   # --- FASE 1: build + push dell'immagine sul registry --------------------
@@ -34,38 +32,29 @@ jobs:
       - name: Checkout del codice
         uses: actions/checkout@v4
 
-      - name: "Build immagine"
-        run: docker build -t "$IMAGE_GITEA:${{ github.sha }}" -t "$IMAGE_GITEA:latest" -t "$IMAGE_DOCKERHUB:${{ github.sha }}" -t "$IMAGE_DOCKERHUB:latest" .
+      - name: Login al registry di Gitea
+        run: docker login localhost:3030 -u "${{ vars.REG_USER_GITEA }}" -p "${{ secrets.REG_PASS_GITEA }}"
 
-      - name: Push su registry gitea
-        run: |
-          docker login "$GITEA_URL" -u "${{ vars.REG_USER_GITEA }}" -p "${{ secrets.REG_PASS_GITEA }}"
-          docker push "$IMAGE_GITEA:${{ github.sha }}"
-          docker push "$IMAGE_GITEA:latest"
-          docker logout "$GITEA_URL"
+      - name: "Build immagine (due tag: la versione e 'latest')"
+        run: docker build -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" .
 
-      - name: Push su registry dockerhub
+      - name: Push sul registry
         run: |
-          docker login -u "${{ vars.REG_USER_DOCKERHUB }}" -p "${{ secrets.REG_PASS_DOCKERHUB }}"
-          docker push "$IMAGE_DOCKERHUB:${{ github.sha }}"
-          docker push "$IMAGE_DOCKERHUB:latest"
-          docker logout
+          docker push "$IMAGE:${{ github.sha }}"
+          docker push "$IMAGE:latest"
 
   # --- FASE 2: deploy (SOLO se la build è andata) -------------------------
   deploy:
     runs-on: ubuntu-latest
     needs: build-and-push           # parte solo se build-and-push è verde
     steps:
-      - name: Scarica l'immagine pubblicata (da gitea)
-        run: docker pull "$IMAGE_GITEA:latest"
+      - name: Scarica l'immagine pubblicata
+        run: docker pull "$IMAGE:latest"
 
       - name: (Ri)avvia il container dall'immagine scaricata
         run: |
           docker rm -f zoo-api || true     # rimuove il vecchio container se c'è
-          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ vars.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE_GITEA:latest"
-
-      - name: Deploy su render
-        run: curl --silent --show-error --fail "${{ secrets.RENDER_DEPLOY_HOOK }}"
+          docker run -d --name zoo-api -p 3000:3000 -e DATABASE_URL="${{ vars.DATABASE_URL }}" -v zoo-data:/app/prisma "$IMAGE:latest"
 
       - name: Fine
         run: echo "✅ Pubblicata e deployata $IMAGE:${{ github.sha }} (e :latest)"
