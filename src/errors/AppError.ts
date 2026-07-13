@@ -40,3 +40,9 @@ export class ConflictError extends AppError {
     super(message, 409);
   }
 }
+
+export class AuthenticationError extends AppError {
+  constructor(message = "Autenticazione non riuscita") {
+    super(message, 401);
+  }
+}

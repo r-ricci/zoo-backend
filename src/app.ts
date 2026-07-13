@@ -87,13 +87,11 @@ export default function createApp() {
 
   // --- HEALTHCHECK ---
   app.get("/health", (_req, res) => {
-    res
-      .status(200)
-      .json({
-        status: "ok",
-        timestamp: new Date().toISOString(),
-        env: process.env.APP_ENV ?? "local",
-      });
+    res.status(200).json({
+      status: "ok",
+      timestamp: new Date().toISOString(),
+      env: process.env.APP_ENV ?? "local",
+    });
   });
 
   // Endpoint che espone le metriche (lo leggerà Prometheus).
