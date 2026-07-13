@@ -97,7 +97,7 @@ export default function createApp() {
   });
 
   // Endpoint che espone le metriche (lo leggerà Prometheus).
-  app.get("/metrics", async (req, res) => {
+  app.get("/metrics", async (_req, res) => {
     res.set("Content-Type", register.contentType);
     res.end(await register.metrics());
   });
