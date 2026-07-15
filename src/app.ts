@@ -112,7 +112,6 @@ export default function createApp() {
   app.use("/api/enclosures", createEnclosureRouter(enclosureController));
   app.use("/api/keepers", createKeeperRouter(keeperController));
   app.use("/api/adoptions", createAdoptionRouter(adoptionController));
-
   app.use("/login", createLoginRouter(loginController));
 
   // --- GESTIONE ERRORI (sempre per ULTIMI) ---
