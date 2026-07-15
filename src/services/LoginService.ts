@@ -2,6 +2,8 @@ import { AuthenticationError, ValidationError } from "../errors/AppError.js";
 import type UserRepository from "../repositories/UserRepository.js";
 import type AuditLogger from "./AuditLogger.js";
 
+import crypto from "node:crypto";
+
 import jwt from "jsonwebtoken";
 
 type LoginRequest = {
@@ -29,9 +31,8 @@ export default class LoginService {
     this.privateKey = privateKeyVar;
   }
 
-  static hashPassword(password: string, _salt: string): string {
-    // senza hash per ora
-    return password;
+  static hashPassword(password: string, salt: string): string {
+    return crypto.createHash("sha512").update(password + salt).digest("hex");
   }
 
   static validateRequest(payload: unknown): LoginRequest | null {
