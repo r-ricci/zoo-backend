@@ -1,4 +1,4 @@
-import { AuthenticationError, BadReqError } from "../errors/AppError.js";
+import { AuthenticationError, ValidationError } from "../errors/AppError.js";
 import type UserRepository from "../repositories/UserRepository.js";
 import type AuditLogger from "./AuditLogger.js";
 
@@ -29,43 +29,59 @@ export default class LoginService {
     this.privateKey = privateKeyVar;
   }
 
-  static hashPassword(password: string): string {
+  static hashPassword(password: string, _salt: string): string {
     // senza hash per ora
     return password;
   }
 
-  static validateRequest(payload: any): LoginRequest | null {
+  static validateRequest(payload: unknown): LoginRequest | null {
+    if (
+      payload &&
+      typeof payload === "object" &&
+      "user" in payload &&
+      typeof payload.user === "string" &&
+      "password" in payload &&
+      typeof payload.password === "string"
+    ) {
+      return {
+        user: payload.user,
+        password: payload.password,
+      };
+    }
+
     return null;
   }
 
-  // TODO: log with auditLogger
-  async getToken(payload: any): Promise<LoginResponse> {
+  async getToken(payload: unknown): Promise<LoginResponse> {
     const requestData = LoginService.validateRequest(payload);
     if (requestData === null) {
-      throw new BadReqError();
+      throw new ValidationError();
     }
 
-    const passwordHash = LoginService.hashPassword(requestData.password);
-
     const user = await this.userRepository.getUserByName(requestData.user);
-    if (!user || !user.validatePassword(passwordHash)) {
+    if (
+      !user ||
+      !user.validatePassword(
+        LoginService.hashPassword(requestData.password, user.passwordSalt),
+      )
+    ) {
       throw new AuthenticationError();
     }
 
-    const token = jwt.sign(
-      {
-        iss: "zoo-backend",
-        sub: user.name,
-      },
-      this.privateKey,
-      {
-        algorithm: "HS512",
-        expiresIn: "7d",
-      },
-    );
+    this.auditLogger.log("LOGIN", { user: requestData.user });
 
     return {
-      token: token,
+      token: jwt.sign(
+        {
+          iss: "zoo-backend",
+          sub: user.name,
+        },
+        this.privateKey,
+        {
+          algorithm: "HS512",
+          expiresIn: "7d",
+        },
+      ),
     };
   }
 }

@@ -9,10 +9,7 @@ export default class LoginController {
   }
 
   async login(req: Request, res: Response): Promise<void> {
-    const tokenResp = await this.loginService.getToken(
-      req.body.user,
-      req.body.password,
-    );
+    const tokenResp = await this.loginService.getToken(req.query);
     res.status(200).json(tokenResp);
   }
 }

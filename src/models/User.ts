@@ -4,19 +4,23 @@ export default class User {
   id: UserModel["id"];
   name: UserModel["name"];
   passwordHash: UserModel["passwordHash"];
+  passwordSalt: UserModel["passwordSalt"];
 
   constructor({
     id,
     name,
     passwordHash,
+    passwordSalt,
   }: {
-    id: number;
-    name: string;
-    passwordHash: string;
+    id: UserModel["id"];
+    name: UserModel["name"];
+    passwordHash: UserModel["passwordHash"];
+    passwordSalt: UserModel["passwordSalt"];
   }) {
     this.id = id;
     this.name = name;
     this.passwordHash = passwordHash;
+    this.passwordSalt = passwordSalt;
   }
 
   validatePassword(passwordHash: string): boolean {
@@ -32,6 +36,7 @@ export default class User {
       id: record.id,
       name: record.name,
       passwordHash: record.passwordHash,
+      passwordSalt: record.passwordSalt,
     });
 
     return user;

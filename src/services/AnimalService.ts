@@ -69,7 +69,7 @@ export default class AnimalService {
   }
 
   async create(payload: any) {
-    const animal = new Animal(payload);
+    const animal = new Animal(payload ?? {});
     const errors = animal.validate();
     if (errors.length > 0) {
       throw new ValidationError(errors.join(" "));

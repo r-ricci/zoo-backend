@@ -46,9 +46,3 @@ export class AuthenticationError extends AppError {
     super(message, 401);
   }
 }
-
-export class BadReqError extends AppError {
-  constructor(message = "Errore del client") {
-    super(message, 400);
-  }
-}
