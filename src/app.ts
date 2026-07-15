@@ -36,6 +36,10 @@ import createKeeperRouter from "./routes/keeperRoutes.js";
 import createAdoptionRouter from "./routes/adoptionRoutes.js";
 
 import { notFoundHandler, errorHandler } from "./middleware/errorHandler.js";
+import createLoginRouter from "./routes/loginRoutes.js";
+import LoginController from "./controllers/LoginController.js";
+import LoginService from "./services/LoginService.js";
+import UserRepository from "./repositories/UserRepository.js";
 
 export default function createApp() {
   const app = express();
@@ -63,6 +67,7 @@ export default function createApp() {
   const enclosureRepository = new EnclosureRepository();
   const keeperRepository = new KeeperRepository();
   const adoptionRepository = new AdoptionRepository();
+  const userRepository = new UserRepository();
 
   const auditLogger = new AuditLogger();
   const notifier = new ConsoleNotifier();
@@ -79,11 +84,13 @@ export default function createApp() {
     animalRepository,
     notifier,
   );
+  const loginService = new LoginService(userRepository, auditLogger);
 
   const animalController = new AnimalController(animalService);
   const enclosureController = new EnclosureController(enclosureService);
   const keeperController = new KeeperController(keeperService);
   const adoptionController = new AdoptionController(adoptionService);
+  const loginController = new LoginController(loginService);
 
   // --- HEALTHCHECK ---
   app.get("/health", (_req, res) => {
@@ -105,6 +112,8 @@ export default function createApp() {
   app.use("/api/enclosures", createEnclosureRouter(enclosureController));
   app.use("/api/keepers", createKeeperRouter(keeperController));
   app.use("/api/adoptions", createAdoptionRouter(adoptionController));
+
+  app.use("/login", createLoginRouter(loginController));
 
   // --- GESTIONE ERRORI (sempre per ULTIMI) ---
   app.use(notFoundHandler);
