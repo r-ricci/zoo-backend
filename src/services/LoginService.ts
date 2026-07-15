@@ -1,8 +1,13 @@
-import { AuthenticationError } from "../errors/AppError.js";
+import { AuthenticationError, BadReqError } from "../errors/AppError.js";
 import type UserRepository from "../repositories/UserRepository.js";
 import type AuditLogger from "./AuditLogger.js";
 
 import jwt from "jsonwebtoken";
+
+type LoginRequest = {
+  user: string;
+  password: string;
+};
 
 type LoginResponse = {
   token: string;
@@ -29,10 +34,20 @@ export default class LoginService {
     return password;
   }
 
-  async getToken(name: string, password: string): Promise<LoginResponse> {
-    const passwordHash = LoginService.hashPassword(password);
+  static validateRequest(payload: any): LoginRequest | null {
+    return null;
+  }
 
-    const user = await this.userRepository.getUserByName(name);
+  // TODO: log with auditLogger
+  async getToken(payload: any): Promise<LoginResponse> {
+    const requestData = LoginService.validateRequest(payload);
+    if (requestData === null) {
+      throw new BadReqError();
+    }
+
+    const passwordHash = LoginService.hashPassword(requestData.password);
+
+    const user = await this.userRepository.getUserByName(requestData.user);
     if (!user || !user.validatePassword(passwordHash)) {
       throw new AuthenticationError();
     }
@@ -40,7 +55,7 @@ export default class LoginService {
     const token = jwt.sign(
       {
         iss: "zoo-backend",
-        sub: name,
+        sub: user.name,
       },
       this.privateKey,
       {
