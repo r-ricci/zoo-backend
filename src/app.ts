@@ -102,6 +102,11 @@ export default function createApp() {
     });
   });
 
+  app.use("/login", createLoginRouter(loginController));
+
+  app.use("/api", jwtHandler);
+  app.use("/metrics", jwtHandler);
+
   // Endpoint che espone le metriche (lo leggerà Prometheus).
   app.get("/metrics", async (_req, res) => {
     res.set("Content-Type", register.contentType);
@@ -113,11 +118,6 @@ export default function createApp() {
   app.use("/api/enclosures", createEnclosureRouter(enclosureController));
   app.use("/api/keepers", createKeeperRouter(keeperController));
   app.use("/api/adoptions", createAdoptionRouter(adoptionController));
-
-  app.use("/login", createLoginRouter(loginController));
-
-  app.use("/api", jwtHandler);
-  app.use("/metrics", jwtHandler);
 
   // --- GESTIONE ERRORI (sempre per ULTIMI) ---
   app.use(notFoundHandler);
