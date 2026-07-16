@@ -6,7 +6,10 @@ import { getPrivateKey } from "../helpers/jwt.js";
 
 export function jwtHandler(req: Request, _res: Response, next: any) {
   let token = req.header("Authorization");
-  if (!token || !token.startsWith("Bearer ")) {
+  if (!token) {
+    throw new AuthenticationError();
+  }
+  if (!token.startsWith("Bearer ")) {
     throw new ValidationError();
   }
   token = token.replace("Bearer ", "");
