@@ -102,16 +102,17 @@ export default function createApp() {
     });
   });
 
-  app.use("/login", createLoginRouter(loginController));
-
-  app.use("/api", jwtHandler);
-  app.use("/metrics", jwtHandler);
-
   // Endpoint che espone le metriche (lo leggerà Prometheus).
   app.get("/metrics", async (_req, res) => {
     res.set("Content-Type", register.contentType);
     res.end(await register.metrics());
   });
+
+  app.use("/login", createLoginRouter(loginController));
+
+  // le rotte montate sopra non sono autenticate
+  app.use("/api", jwtHandler);
+  // tutte le rotte montate da qui in poi richiedono autenticazione
 
   // --- MONTAGGIO DELLE ROTTE ---
   app.use("/api/animals", createAnimalRouter(animalController));

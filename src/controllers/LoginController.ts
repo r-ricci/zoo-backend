@@ -12,4 +12,9 @@ export default class LoginController {
     const tokenResp = await this.loginService.getNewToken(req.body);
     res.status(200).json(tokenResp);
   }
+
+  async refresh(req: Request, res: Response): Promise<void> {
+    const tokenResp = await this.loginService.refreshToken(req.body);
+    res.status(200).json(tokenResp);
+  }
 }
