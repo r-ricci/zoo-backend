@@ -36,6 +36,7 @@ import createKeeperRouter from "./routes/keeperRoutes.js";
 import createAdoptionRouter from "./routes/adoptionRoutes.js";
 
 import { notFoundHandler, errorHandler } from "./middleware/errorHandler.js";
+import { jwtHandler } from "./middleware/jwtHandler.js";
 import createLoginRouter from "./routes/loginRoutes.js";
 import LoginController from "./controllers/LoginController.js";
 import LoginService from "./services/LoginService.js";
@@ -112,7 +113,11 @@ export default function createApp() {
   app.use("/api/enclosures", createEnclosureRouter(enclosureController));
   app.use("/api/keepers", createKeeperRouter(keeperController));
   app.use("/api/adoptions", createAdoptionRouter(adoptionController));
+
   app.use("/login", createLoginRouter(loginController));
+
+  app.use("/api", jwtHandler);
+  app.use("/metrics", jwtHandler);
 
   // --- GESTIONE ERRORI (sempre per ULTIMI) ---
   app.use(notFoundHandler);

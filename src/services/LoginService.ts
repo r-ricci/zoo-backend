@@ -1,10 +1,9 @@
+import crypto from "node:crypto";
+
 import { AuthenticationError, ValidationError } from "../errors/AppError.js";
 import type UserRepository from "../repositories/UserRepository.js";
 import type AuditLogger from "./AuditLogger.js";
-
-import crypto from "node:crypto";
-
-import jwt from "jsonwebtoken";
+import { generateToken } from "../helpers/jwt.js";
 
 type LoginRequest = {
   user: string;
@@ -18,21 +17,17 @@ type LoginResponse = {
 export default class LoginService {
   userRepository: UserRepository;
   auditLogger: AuditLogger;
-  private privateKey: jwt.PrivateKey;
 
   constructor(userRepository: UserRepository, auditLogger: AuditLogger) {
     this.userRepository = userRepository;
     this.auditLogger = auditLogger;
-
-    const privateKeyVar = process.env.JWT_KEY;
-    if (!privateKeyVar || privateKeyVar.length < 64) {
-      throw new Error("invalid private key");
-    }
-    this.privateKey = privateKeyVar;
   }
 
   static hashPassword(password: string, salt: string): string {
-    return crypto.createHash("sha512").update(password + salt).digest("hex");
+    return crypto
+      .createHash("sha512")
+      .update(password + salt)
+      .digest("hex");
   }
 
   static validateRequest(payload: unknown): LoginRequest | null {
@@ -53,7 +48,7 @@ export default class LoginService {
     return null;
   }
 
-  async getToken(payload: unknown): Promise<LoginResponse> {
+  async getNewToken(payload: unknown): Promise<LoginResponse> {
     const requestData = LoginService.validateRequest(payload);
     if (requestData === null) {
       throw new ValidationError();
@@ -72,17 +67,7 @@ export default class LoginService {
     this.auditLogger.log("LOGIN", { user: requestData.user });
 
     return {
-      token: jwt.sign(
-        {
-          iss: "zoo-backend",
-          sub: user.name,
-        },
-        this.privateKey,
-        {
-          algorithm: "HS512",
-          expiresIn: "7d",
-        },
-      ),
+      token: generateToken(user.name),
     };
   }
 }
