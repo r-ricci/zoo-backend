@@ -11,12 +11,26 @@ export function jwtHandler(req: Request, _res: Response, next: any) {
   }
   token = token.replace("Bearer ", "");
 
+  let decoded: unknown;
   try {
-    jwt.verify(token, getPrivateKey(), {
+    decoded = jwt.verify(token, getPrivateKey(), {
       issuer: "zoo-backend",
       audience: "zoo-api",
     });
   } catch {
+    throw new AuthenticationError();
+  }
+
+  if (
+    !decoded ||
+    typeof decoded !== "object" ||
+    !("forRefresh" in decoded) ||
+    typeof decoded.forRefresh !== "boolean"
+  ) {
+    throw new ValidationError();
+  }
+
+  if (decoded.forRefresh) {
     throw new AuthenticationError();
   }
 

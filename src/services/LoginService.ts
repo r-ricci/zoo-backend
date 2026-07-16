@@ -106,8 +106,8 @@ export default class LoginService {
     this.auditLogger.log("NEW TOKEN", { user: requestData.user });
 
     return {
-      token: this.generateToken(user.name, "15m"),
-      refreshToken: this.generateToken(user.name, "1d"),
+      token: this.generateToken(user.name, "15m", { forRefresh: false }),
+      refreshToken: this.generateToken(user.name, "1d", { forRefresh: true }),
     };
   }
 
@@ -132,7 +132,9 @@ export default class LoginService {
       !decoded ||
       typeof decoded !== "object" ||
       !("sub" in decoded) ||
-      typeof decoded.sub !== "string"
+      typeof decoded.sub !== "string" ||
+      !("forRefresh" in decoded) ||
+      typeof decoded.forRefresh !== "boolean"
     ) {
       throw new ValidationError();
     }
@@ -151,12 +153,18 @@ export default class LoginService {
       !decodedRefresh ||
       typeof decodedRefresh !== "object" ||
       !("sub" in decodedRefresh) ||
-      decodedRefresh.sub !== "string"
+      decodedRefresh.sub !== "string" ||
+      !("forRefresh" in decodedRefresh) ||
+      typeof decodedRefresh.forRefresh !== "boolean"
     ) {
       throw new ValidationError();
     }
 
-    if (decoded.sub != decodedRefresh.sub) {
+    if (
+      decoded.sub != decodedRefresh.sub ||
+      decoded.forRefresh !== false ||
+      decodedRefresh.forRefresh !== true
+    ) {
       throw new AuthenticationError();
     }
 
@@ -168,8 +176,8 @@ export default class LoginService {
     this.auditLogger.log("REFRESH TOKEN", { user: decoded.sub });
 
     return {
-      token: this.generateToken(user.name, "15m"),
-      refreshToken: this.generateToken(user.name, "1d"),
+      token: this.generateToken(user.name, "15m", { forRefresh: false }),
+      refreshToken: this.generateToken(user.name, "1d", { forRefresh: true }),
     };
   }
 }
