@@ -153,7 +153,7 @@ export default class LoginService {
       !decodedRefresh ||
       typeof decodedRefresh !== "object" ||
       !("sub" in decodedRefresh) ||
-      decodedRefresh.sub !== "string" ||
+      typeof decodedRefresh.sub !== "string" ||
       !("forRefresh" in decodedRefresh) ||
       typeof decodedRefresh.forRefresh !== "boolean"
     ) {
