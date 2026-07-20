@@ -14,6 +14,8 @@
 #  "Could not parse schema engine response". Debian (glibc) e' piu' liscia.
 # =============================================================================
 
+ENV APP_ENV=${ENVNAME}
+
 # Base: Linux + Node.js 20 (versione "slim", leggera). Versione fissata per build
 # riproducibili.
 FROM node:22-slim

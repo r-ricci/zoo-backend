@@ -34,7 +34,7 @@ jobs:
           if [ "${{ github.ref_name }}" = "main" ]; then
             TAG=prod
             HOOK="${{ secrets.RENDER_HOOK_PROD }}"
-            ENVNAME=produzione
+            ENVNAME=production
           else
             TAG=staging
             HOOK="${{ secrets.RENDER_HOOK_STAGING }}"
