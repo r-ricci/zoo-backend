@@ -43,7 +43,7 @@ jobs:
           echo "➡️  Deploy in $ENVNAME (immagine tag: $TAG)"
 
           echo "${{ secrets.REG_PASS_DOCKERHUB }}" | docker login -u "${{ vars.REG_USER_DOCKERHUB }}" --password-stdin
-          docker build --build-arg APP_ENV="$ENVNAME" --platform linux/amd64 -t "${{ vars.REG_USER_DOCKERHUB }}/zoo-backend:$TAG" .
+          docker build --build-arg "APP_ENV=${ENVNAME}" --platform linux/amd64 -t "${{ vars.REG_USER_DOCKERHUB }}/zoo-backend:$TAG" .
           docker push "${{ vars.REG_USER_DOCKERHUB }}/zoo-backend:$TAG"
 
           # "Sveglia" il servizio giusto su Render: riscarica l'immagine e riavvia.

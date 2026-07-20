@@ -53,7 +53,7 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-ENV APP_ENV=${ENVNAME}
+ENV APP_ENV=${APP_ENV}
 # ENTRYPOINT: lo script applica le migrazioni del DB, poi lancia il CMD.
 # CMD: avvia il server con tsx, eseguendo direttamente il .ts (come in sviluppo).
 ENTRYPOINT ["./docker-entrypoint.sh"]
