@@ -14,8 +14,6 @@
 #  "Could not parse schema engine response". Debian (glibc) e' piu' liscia.
 # =============================================================================
 
-ENV APP_ENV=${ENVNAME}
-
 # Base: Linux + Node.js 20 (versione "slim", leggera). Versione fissata per build
 # riproducibili.
 FROM node:22-slim
@@ -55,6 +53,7 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
+ENV APP_ENV=${ENVNAME}
 # ENTRYPOINT: lo script applica le migrazioni del DB, poi lancia il CMD.
 # CMD: avvia il server con tsx, eseguendo direttamente il .ts (come in sviluppo).
 ENTRYPOINT ["./docker-entrypoint.sh"]
