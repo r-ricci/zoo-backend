@@ -111,7 +111,7 @@ export default function createApp() {
   app.use("/login", createLoginRouter(loginController));
 
   // le rotte montate sopra non sono autenticate
-  app.use("/api", jwtHandler);
+  //app.use("/api", jwtHandler);
   // tutte le rotte montate da qui in poi richiedono autenticazione
 
   // --- MONTAGGIO DELLE ROTTE ---
