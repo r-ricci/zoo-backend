@@ -115,7 +115,9 @@ export default function createApp() {
   // tutte le rotte montate da qui in poi richiedono autenticazione
 
   // --- MONTAGGIO DELLE ROTTE ---
-  app.use("/api/animals", createAnimalRouter(animalController));
+  if (process.env.APP_ENV !== "production") {
+    app.use("/api/animals", createAnimalRouter(animalController));
+  }
   app.use("/api/enclosures", createEnclosureRouter(enclosureController));
   app.use("/api/keepers", createKeeperRouter(keeperController));
   app.use("/api/adoptions", createAdoptionRouter(adoptionController));
