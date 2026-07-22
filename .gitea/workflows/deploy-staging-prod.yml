@@ -50,7 +50,8 @@ jobs:
           docker build --platform linux/amd64 -t "$IMAGE_NAME" .
           docker push "$IMAGE_NAME"
 
-          eval printf '%s' '${{ vars.COMPOSE_TEMPLATE }}' > ./docker-envs/"$APP_ENV"/docker-compose.yml
+          # TODO: sostituire variabili
+          printf '%s' '${{ vars.COMPOSE_TEMPLATE }}' > ./docker-envs/"$APP_ENV"/docker-compose.yml
           cd ./docker-envs/"$APP_ENV"
           docker compose up --detach
           cd -
