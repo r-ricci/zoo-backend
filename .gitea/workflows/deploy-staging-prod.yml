@@ -35,12 +35,12 @@ jobs:
             TAG=prod
             HOOK="${{ secrets.RENDER_HOOK_PROD }}"
             APP_ENV=production
-            COMPOSE_PORT=3001
+            COMPOSE_TEMPLATE='${{ vars.COMPOSE_TEMPLATE_PROD }}'
           else
             TAG=staging
             HOOK="${{ secrets.RENDER_HOOK_STAGING }}"
             APP_ENV=staging
-            COMPOSE_PORT=3002
+            COMPOSE_TEMPLATE='${{ vars.COMPOSE_TEMPLATE_STAGING }}'
           fi
           IMAGE_NAME="${{ vars.REG_USER_DOCKERHUB }}/zoo-backend:$TAG"
 
@@ -50,8 +50,7 @@ jobs:
           docker build --platform linux/amd64 -t "$IMAGE_NAME" .
           docker push "$IMAGE_NAME"
 
-          # TODO: sostituire variabili
-          printf '%s' '${{ vars.COMPOSE_TEMPLATE }}' > ./docker-envs/"$APP_ENV"/docker-compose.yml
+          printf '%s' "$COMPOSE_TEMPLATE" > ./docker-envs/"$APP_ENV"/docker-compose.yml
           cd ./docker-envs/"$APP_ENV"
           docker compose up --detach
           cd -
