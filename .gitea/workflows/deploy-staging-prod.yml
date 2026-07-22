@@ -50,9 +50,7 @@ jobs:
           docker build --platform linux/amd64 -t "$IMAGE_NAME" .
           docker push "$IMAGE_NAME"
 
-          printf '%s' '${{ vars.COMPOSE_TEMPLATE }}' \
-            | sed -e s/'$IMAGE_NAME'/"$IMAGE_NAME"/g -e s/'$APP_ENV'/"$APP_ENV"/g -e s/'$COMPOSE_PORT'/"$COMPOSE_PORT"/g \
-            > ./docker-envs/"$APP_ENV"/docker-compose.yml
+          eval printf '%s' '${{ vars.COMPOSE_TEMPLATE }}' > ./docker-envs/"$APP_ENV"/docker-compose.yml
           cd ./docker-envs/"$APP_ENV"
           docker compose up --detach
           cd -
